@@ -1,5 +1,5 @@
 """
-GroundGuard Phase 3 Parser Benchmark Gate: pypdf vs PyMuPDF4LLM
+GroundGuard Phase 3 Parser Benchmark Gate: Docling vs PyMuPDF4LLM
 Evaluates:
 - Plain prose extraction accuracy
 - Page boundary preservation
@@ -11,7 +11,9 @@ import sys
 import os
 import time
 import io
-import pypdf
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from src.pipeline.parser import parse_pdf
 
 try:
     import pymupdf4llm
@@ -20,22 +22,20 @@ try:
 except ImportError:
     HAS_PYMUPDF = False
 
-def benchmark_pypdf(pdf_bytes: bytes):
+
+def benchmark_docling(pdf_bytes: bytes):
     start = time.perf_counter()
-    reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
-    pages = []
-    for i, page in enumerate(reader.pages):
-        text = page.extract_text() or ""
-        pages.append({"page": i + 1, "text": text.strip()})
+    pages_data = parse_pdf(pdf_bytes)
     duration = (time.perf_counter() - start) * 1000.0
     return {
-        "parser": "pypdf",
-        "page_count": len(pages),
-        "total_chars": sum(len(p["text"]) for p in pages),
+        "parser": "docling",
+        "page_count": len(pages_data),
+        "total_chars": sum(len(p["text"]) for p in pages_data),
         "duration_ms": duration,
-        "ms_per_page": duration / max(1, len(pages)),
-        "pages": pages
+        "ms_per_page": duration / max(1, len(pages_data)),
+        "pages": pages_data
     }
+
 
 def benchmark_pymupdf(pdf_bytes: bytes):
     if not HAS_PYMUPDF:
@@ -44,11 +44,9 @@ def benchmark_pymupdf(pdf_bytes: bytes):
     start = time.perf_counter()
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     pages = []
-    # Use pymupdf4llm to convert page to structured markdown
     for i in range(len(doc)):
-        # Page-by-page markdown extraction
         md_text = pymupdf4llm.to_markdown(doc, pages=[i])
-        pages.append({"page": i + 1, "text": md_text.strip()})
+        pages.append({"page_number": i + 1, "text": md_text.strip()})
     duration = (time.perf_counter() - start) * 1000.0
     return {
         "parser": "pymupdf4llm",
@@ -58,6 +56,7 @@ def benchmark_pymupdf(pdf_bytes: bytes):
         "ms_per_page": duration / max(1, len(pages)),
         "pages": pages
     }
+
 
 def run_benchmark():
     pdf_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_gg.pdf")
@@ -71,13 +70,13 @@ def run_benchmark():
     print("=== GroundGuard Phase 3 Parser Benchmark ===")
     print(f"File: {os.path.basename(pdf_path)} ({len(pdf_bytes)} bytes)\n")
 
-    pypdf_res = benchmark_pypdf(pdf_bytes)
-    print(f"--- pypdf (Current Baseline) ---")
-    print(f"Pages: {pypdf_res['page_count']}")
-    print(f"Chars extracted: {pypdf_res['total_chars']}")
-    print(f"Total time: {pypdf_res['duration_ms']:.2f} ms ({pypdf_res['ms_per_page']:.2f} ms/page)")
-    if pypdf_res["pages"]:
-        print(f"Preview: {repr(pypdf_res['pages'][0]['text'][:80])}\n")
+    docling_res = benchmark_docling(pdf_bytes)
+    print(f"--- PDFium (Current Production Engine) ---")
+    print(f"Pages: {docling_res['page_count']}")
+    print(f"Chars extracted: {docling_res['total_chars']}")
+    print(f"Total time: {docling_res['duration_ms']:.2f} ms ({docling_res['ms_per_page']:.2f} ms/page)")
+    if docling_res["pages"]:
+        print(f"Preview: {repr(docling_res['pages'][0]['text'][:80])}\n")
 
     if HAS_PYMUPDF:
         pymupdf_res = benchmark_pymupdf(pdf_bytes)
@@ -88,12 +87,6 @@ def run_benchmark():
         if pymupdf_res["pages"]:
             print(f"Preview: {repr(pymupdf_res['pages'][0]['text'][:80])}\n")
 
-        print("=== Analysis & Recommendation ===")
-        if pypdf_res["total_chars"] > 0:
-            print("pypdf extracts prose reliably with zero C++ compilation overhead.")
-            print("Recommendation: Maintain pypdf as standard engine; PyMuPDF4LLM available for complex table markdown.")
-    else:
-        print("PyMuPDF4LLM not installed.")
 
 if __name__ == "__main__":
     run_benchmark()

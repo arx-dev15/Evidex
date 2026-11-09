@@ -1,0 +1,361 @@
+{
+  "version": 1,
+  "runId": "run_api_appr_1792080640621",
+  "state": {
+    "task": "API approval task",
+    "plan": [
+      {
+        "id": "step-1",
+        "description": "Design module",
+        "status": "completed"
+      }
+    ],
+    "research": "Mock research analysis complete.",
+    "architecture": "Mock architecture design spec.",
+    "codeChanges": [
+      {
+        "path": "src/calc.ts",
+        "action": "modify",
+        "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 10 instead of 100\n  const rawTax = (amount * rate) / 100;\n  return roundCurrency(rawTax);\n}",
+        "summary": "API approval test"
+      }
+    ],
+    "testResults": {
+      "passed": true,
+      "totalTests": 1,
+      "passedTests": 1,
+      "failedTests": 0
+    },
+    "reviewResults": {
+      "approved": true,
+      "comments": [
+        "Approved"
+      ]
+    },
+    "errors": [],
+    "status": "reviewing",
+    "retryCount": 0,
+    "maxRetries": 3,
+    "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+    "executionLog": [
+      "[DEV-TOOL] Executed file changes safely",
+      "[CHANGE-EVIDENCE] Captured pre-apply baseline for 1 proposed path(s) (git: true).",
+      "[CHANGE-EVIDENCE] Pre-existing dirty paths detected: src/calc.ts",
+      "[DEV-APPLY] Applying 1 approved file change(s) to C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK (mode: semi-auto)...",
+      "[DEV-APPLY] WRITE src/calc.ts → 267 bytes written",
+      "[CHANGE-EVIDENCE] Verified MODIFY src/calc.ts (content matches proposal, classification: pre-existing)"
+    ],
+    "recoveryContext": [],
+    "runId": "run_api_appr_1792080640621",
+    "memoryContext": "",
+    "pendingApproval": null,
+    "executionMode": "semi-auto",
+    "approvalDecision": {
+      "approvalId": "appr_1792080640621_i8vxp",
+      "action": "approve",
+      "decidedAt": 1792080640655
+    },
+    "changeEvidence": {
+      "timestamp": 1792080640900,
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+      "isGitRepo": true,
+      "preExistingDirtyFiles": [
+        "src/calc.ts"
+      ],
+      "fileEvidence": [
+        {
+          "path": "src/calc.ts",
+          "action": "modify",
+          "beforeExists": true,
+          "afterExists": true,
+          "beforeHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+          "afterHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+          "preExistingDirty": true,
+          "actuallyChanged": false,
+          "contentMatches": true,
+          "verified": true,
+          "classification": "pre-existing"
+        }
+      ],
+      "unexpectedChanges": [],
+      "allVerified": true
+    },
+    "executionKind": "FIX",
+    "attempts": [
+      {
+        "attemptNumber": 0,
+        "approvalId": "appr_1792080640621_i8vxp",
+        "codeChanges": [
+          {
+            "path": "src/calc.ts",
+            "action": "modify",
+            "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 10 instead of 100\n  const rawTax = (amount * rate) / 100;\n  return roundCurrency(rawTax);\n}",
+            "summary": "API approval test"
+          }
+        ],
+        "approvalDecision": {
+          "approvalId": "appr_1792080640621_i8vxp",
+          "action": "approve",
+          "decidedAt": 1792080640655
+        },
+        "changeEvidence": {
+          "timestamp": 1792080640900,
+          "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+          "isGitRepo": true,
+          "preExistingDirtyFiles": [
+            "src/calc.ts"
+          ],
+          "fileEvidence": [
+            {
+              "path": "src/calc.ts",
+              "action": "modify",
+              "beforeExists": true,
+              "afterExists": true,
+              "beforeHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+              "afterHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+              "preExistingDirty": true,
+              "actuallyChanged": false,
+              "contentMatches": true,
+              "verified": true,
+              "classification": "pre-existing"
+            }
+          ],
+          "unexpectedChanges": [],
+          "allVerified": true
+        },
+        "status": "verified_passed",
+        "timestamp": 1792080640908
+      }
+    ],
+    "verificationHistory": []
+  },
+  "pendingApproval": null,
+  "history": [
+    {
+      "runId": "run_api_appr_1792080640621",
+      "task": "API approval task",
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+      "status": "paused",
+      "executionKind": "FIX",
+      "executionMode": "semi-auto",
+      "pendingApproval": {
+        "id": "appr_1792080640621_i8vxp",
+        "runId": "run_api_appr_1792080640621",
+        "type": "code-review",
+        "action": "write_file",
+        "title": "API approval test",
+        "description": "Approve patch for computeTax",
+        "target": "src/calc.ts",
+        "riskLevel": "high",
+        "requestedBy": "api-user",
+        "status": "pending",
+        "requestedAt": 1792080640621
+      },
+      "codeChanges": [
+        {
+          "path": "src/calc.ts",
+          "action": "modify",
+          "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 10 instead of 100\n  const rawTax = (amount * rate) / 100;\n  return roundCurrency(rawTax);\n}",
+          "summary": "API approval test"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "task": "API approval task",
+      "plan": [
+        {
+          "id": "step-1",
+          "description": "Design module",
+          "status": "completed"
+        }
+      ],
+      "research": "Mock research analysis complete.",
+      "architecture": "Mock architecture design spec.",
+      "codeChanges": [
+        {
+          "path": "src/calc.ts",
+          "action": "modify",
+          "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 10 instead of 100\n  const rawTax = (amount * rate) / 100;\n  return roundCurrency(rawTax);\n}",
+          "summary": "API approval test"
+        }
+      ],
+      "testResults": {
+        "passed": true,
+        "totalTests": 1,
+        "passedTests": 1,
+        "failedTests": 0
+      },
+      "reviewResults": {
+        "approved": true,
+        "comments": [
+          "Approved"
+        ]
+      },
+      "errors": [],
+      "status": "reviewing",
+      "retryCount": 0,
+      "maxRetries": 3,
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+      "executionLog": [
+        "[DEV-TOOL] Executed file changes safely",
+        "[CHANGE-EVIDENCE] Captured pre-apply baseline for 1 proposed path(s) (git: true).",
+        "[CHANGE-EVIDENCE] Pre-existing dirty paths detected: src/calc.ts",
+        "[DEV-APPLY] Applying 1 approved file change(s) to C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK (mode: semi-auto)...",
+        "[DEV-APPLY] WRITE src/calc.ts → 267 bytes written",
+        "[CHANGE-EVIDENCE] Verified MODIFY src/calc.ts (content matches proposal, classification: pre-existing)"
+      ],
+      "recoveryContext": [],
+      "runId": "run_api_appr_1792080640621",
+      "memoryContext": "",
+      "pendingApproval": null,
+      "executionMode": "semi-auto",
+      "approvalDecision": {
+        "approvalId": "appr_1792080640621_i8vxp",
+        "action": "approve",
+        "decidedAt": 1792080640655
+      },
+      "changeEvidence": {
+        "timestamp": 1792080640900,
+        "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+        "isGitRepo": true,
+        "preExistingDirtyFiles": [
+          "src/calc.ts"
+        ],
+        "fileEvidence": [
+          {
+            "path": "src/calc.ts",
+            "action": "modify",
+            "beforeExists": true,
+            "afterExists": true,
+            "beforeHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+            "afterHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+            "preExistingDirty": true,
+            "actuallyChanged": false,
+            "contentMatches": true,
+            "verified": true,
+            "classification": "pre-existing"
+          }
+        ],
+        "unexpectedChanges": [],
+        "allVerified": true
+      },
+      "executionKind": "FIX",
+      "attempts": [
+        {
+          "attemptNumber": 0,
+          "approvalId": "appr_1792080640621_i8vxp",
+          "codeChanges": [
+            {
+              "path": "src/calc.ts",
+              "action": "modify",
+              "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 10 instead of 100\n  const rawTax = (amount * rate) / 100;\n  return roundCurrency(rawTax);\n}",
+              "summary": "API approval test"
+            }
+          ],
+          "approvalDecision": {
+            "approvalId": "appr_1792080640621_i8vxp",
+            "action": "approve",
+            "decidedAt": 1792080640655
+          },
+          "changeEvidence": {
+            "timestamp": 1792080640900,
+            "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+            "isGitRepo": true,
+            "preExistingDirtyFiles": [
+              "src/calc.ts"
+            ],
+            "fileEvidence": [
+              {
+                "path": "src/calc.ts",
+                "action": "modify",
+                "beforeExists": true,
+                "afterExists": true,
+                "beforeHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+                "afterHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+                "preExistingDirty": true,
+                "actuallyChanged": false,
+                "contentMatches": true,
+                "verified": true,
+                "classification": "pre-existing"
+              }
+            ],
+            "unexpectedChanges": [],
+            "allVerified": true
+          },
+          "status": "verified_passed",
+          "timestamp": 1792080640908
+        }
+      ],
+      "verificationHistory": []
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1792080640621,
+      "type": "created",
+      "status": "paused",
+      "message": "Run created."
+    },
+    {
+      "timestamp": 1792080640908,
+      "type": "approval_resolved",
+      "status": "reviewing",
+      "message": "Approval appr_1792080640621_i8vxp resolved with action \"approve\"."
+    },
+    {
+      "timestamp": 1792080640911,
+      "type": "state_changed",
+      "status": "reviewing",
+      "message": "Run state updated to reviewing."
+    }
+  ],
+  "executionKind": "FIX",
+  "verificationHistory": [],
+  "attempts": [
+    {
+      "attemptNumber": 0,
+      "approvalId": "appr_1792080640621_i8vxp",
+      "codeChanges": [
+        {
+          "path": "src/calc.ts",
+          "action": "modify",
+          "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 10 instead of 100\n  const rawTax = (amount * rate) / 100;\n  return roundCurrency(rawTax);\n}",
+          "summary": "API approval test"
+        }
+      ],
+      "approvalDecision": {
+        "approvalId": "appr_1792080640621_i8vxp",
+        "action": "approve",
+        "decidedAt": 1792080640655
+      },
+      "changeEvidence": {
+        "timestamp": 1792080640900,
+        "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+        "isGitRepo": true,
+        "preExistingDirtyFiles": [
+          "src/calc.ts"
+        ],
+        "fileEvidence": [
+          {
+            "path": "src/calc.ts",
+            "action": "modify",
+            "beforeExists": true,
+            "afterExists": true,
+            "beforeHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+            "afterHash": "cf607ae5a395e40d7f4fa7c1e6ab9d51e5946776cd0e0e04b56aadb4b10dd64d",
+            "preExistingDirty": true,
+            "actuallyChanged": false,
+            "contentMatches": true,
+            "verified": true,
+            "classification": "pre-existing"
+          }
+        ],
+        "unexpectedChanges": [],
+        "allVerified": true
+      },
+      "status": "verified_passed",
+      "timestamp": 1792080640908
+    }
+  ]
+}

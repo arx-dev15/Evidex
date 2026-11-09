@@ -67,13 +67,12 @@ if __name__ == "__main__":
     create_test_pdf(
         "test_gg.pdf",
         "GroundGuard Phase 3 Real Runtime Validation Test Document. "
-        "This text will be parsed by pypdf chunked by the deterministic chunker "
+        "This text will be parsed by docling chunked by the deterministic chunker "
         "and embedded by all-MiniLM-L6-v2 sentence-transformers model."
     )
 
-    # Immediately verify extraction with pypdf
-    import pypdf, io
+    # Immediately verify extraction with docling parser
+    from src.pipeline.parser import parse_pdf
     with open("test_gg.pdf", "rb") as f:
-        pdf = pypdf.PdfReader(f)
-        text = pdf.pages[0].extract_text()
-        print(f"pypdf extracted ({len(pdf.pages)} page(s)): {repr(text)}")
+        pages = parse_pdf(f.read())
+        print(f"docling extracted ({len(pages)} page(s)): {repr(pages[0]['text'])}")

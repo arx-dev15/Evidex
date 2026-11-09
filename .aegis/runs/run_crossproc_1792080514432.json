@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "runId": "run_crossproc_1792080514432",
+  "state": {
+    "runId": "run_crossproc_1792080514432",
+    "task": "Cross process task",
+    "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-finJkD",
+    "status": "paused",
+    "pendingApproval": {
+      "id": "appr_1792080514432_0ysmg",
+      "runId": "run_crossproc_1792080514432",
+      "type": "code-review",
+      "action": "write_file",
+      "title": "Cross process test",
+      "description": "Cross process test description",
+      "target": "src/calc.ts",
+      "riskLevel": "high",
+      "requestedBy": "aegis-runtime",
+      "status": "pending",
+      "requestedAt": 1792080514432
+    },
+    "codeChanges": [
+      {
+        "path": "src/calc.ts",
+        "action": "modify",
+        "summary": "Cross process test"
+      }
+    ],
+    "errors": [],
+    "executionKind": "WORKFLOW"
+  },
+  "pendingApproval": {
+    "id": "appr_1792080514432_0ysmg",
+    "runId": "run_crossproc_1792080514432",
+    "type": "code-review",
+    "action": "write_file",
+    "title": "Cross process test",
+    "description": "Cross process test description",
+    "target": "src/calc.ts",
+    "riskLevel": "high",
+    "requestedBy": "aegis-runtime",
+    "status": "pending",
+    "requestedAt": 1792080514432
+  },
+  "history": [
+    {
+      "runId": "run_crossproc_1792080514432",
+      "task": "Cross process task",
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-finJkD",
+      "status": "paused",
+      "pendingApproval": {
+        "id": "appr_1792080514432_0ysmg",
+        "runId": "run_crossproc_1792080514432",
+        "type": "code-review",
+        "action": "write_file",
+        "title": "Cross process test",
+        "description": "Cross process test description",
+        "target": "src/calc.ts",
+        "riskLevel": "high",
+        "requestedBy": "aegis-runtime",
+        "status": "pending",
+        "requestedAt": 1792080514432
+      },
+      "codeChanges": [
+        {
+          "path": "src/calc.ts",
+          "action": "modify",
+          "summary": "Cross process test"
+        }
+      ],
+      "errors": [],
+      "executionKind": "WORKFLOW"
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1792080514432,
+      "type": "created",
+      "status": "paused",
+      "message": "Run created."
+    }
+  ],
+  "executionKind": "WORKFLOW",
+  "verificationHistory": [],
+  "attempts": []
+}

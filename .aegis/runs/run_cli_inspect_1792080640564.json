@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "runId": "run_cli_inspect_1792080640564",
+  "state": {
+    "runId": "run_cli_inspect_1792080640564",
+    "task": "CLI created task",
+    "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+    "status": "completed",
+    "executionKind": "FIX",
+    "executionMode": "semi-auto",
+    "errors": []
+  },
+  "pendingApproval": null,
+  "history": [
+    {
+      "runId": "run_cli_inspect_1792080640564",
+      "task": "CLI created task",
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-sGgYCK",
+      "status": "completed",
+      "executionKind": "FIX",
+      "executionMode": "semi-auto",
+      "errors": []
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1792080640564,
+      "type": "created",
+      "status": "completed",
+      "message": "Run created."
+    }
+  ],
+  "executionKind": "FIX",
+  "verificationHistory": [],
+  "attempts": []
+}

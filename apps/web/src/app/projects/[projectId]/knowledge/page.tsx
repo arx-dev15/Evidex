@@ -425,7 +425,12 @@ function KnowledgePageContent() {
                           {doc.filename}
                         </p>
                         <p className="text-[10px] text-muted-foreground font-mono md:hidden">
-                          {formatBytes(doc.fileSize)} • {doc.chunksCount} chunks
+                          {formatBytes(doc.fileSize)} •{' '}
+                          {doc.chunksCount > 0
+                            ? `${doc.chunksCount} chunks`
+                            : doc.status === 'processing' || doc.status === 'uploaded'
+                            ? `~${Math.max(1, Math.round(doc.fileSize / 1800))} chunks (est.)`
+                            : '0 chunks'}
                         </p>
                       </div>
                     </div>
@@ -438,7 +443,15 @@ function KnowledgePageContent() {
                     {/* Chunks / Size */}
                     <div className="col-span-2 hidden md:flex flex-col text-[11px] font-mono text-muted-foreground">
                       <span className="text-foreground">
-                        {doc.chunksCount > 0 ? `${doc.chunksCount} chunks` : '—'}
+                        {doc.chunksCount > 0 ? (
+                          `${doc.chunksCount} chunks`
+                        ) : doc.status === 'processing' || doc.status === 'uploaded' ? (
+                          <span className="text-amber-500 font-medium">
+                            ~{Math.max(1, Math.round(doc.fileSize / 1800))} chunks (est.)
+                          </span>
+                        ) : (
+                          '—'
+                        )}
                       </span>
                       <span>{formatBytes(doc.fileSize)}</span>
                     </div>

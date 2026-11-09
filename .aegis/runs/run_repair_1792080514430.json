@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "runId": "run_repair_1792080514430",
+  "state": {
+    "runId": "run_repair_1792080514430",
+    "task": "Repair defect",
+    "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-7qbcKk",
+    "status": "paused",
+    "executionKind": "FIX",
+    "executionMode": "semi-auto",
+    "pendingApproval": {
+      "id": "appr_1792080514430_y1cft",
+      "runId": "run_repair_1792080514430",
+      "type": "code-review",
+      "action": "write_file",
+      "title": "Incorrect intermediate fix",
+      "description": "Intermediate fix proposal",
+      "target": "src/calc.ts",
+      "riskLevel": "high",
+      "requestedBy": "aegis-runtime",
+      "status": "pending",
+      "requestedAt": 1792080514430
+    },
+    "codeChanges": [
+      {
+        "path": "src/calc.ts",
+        "action": "modify",
+        "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 20 instead of 100\n  const rawTax = (amount * rate) / 10;\n  return roundCurrency(rawTax);\n}",
+        "summary": "Incorrect intermediate fix"
+      }
+    ],
+    "attempts": [],
+    "verificationHistory": [],
+    "errors": []
+  },
+  "pendingApproval": {
+    "id": "appr_1792080514430_y1cft",
+    "runId": "run_repair_1792080514430",
+    "type": "code-review",
+    "action": "write_file",
+    "title": "Incorrect intermediate fix",
+    "description": "Intermediate fix proposal",
+    "target": "src/calc.ts",
+    "riskLevel": "high",
+    "requestedBy": "aegis-runtime",
+    "status": "pending",
+    "requestedAt": 1792080514430
+  },
+  "history": [
+    {
+      "runId": "run_repair_1792080514430",
+      "task": "Repair defect",
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-7qbcKk",
+      "status": "paused",
+      "executionKind": "FIX",
+      "executionMode": "semi-auto",
+      "pendingApproval": {
+        "id": "appr_1792080514430_y1cft",
+        "runId": "run_repair_1792080514430",
+        "type": "code-review",
+        "action": "write_file",
+        "title": "Incorrect intermediate fix",
+        "description": "Intermediate fix proposal",
+        "target": "src/calc.ts",
+        "riskLevel": "high",
+        "requestedBy": "aegis-runtime",
+        "status": "pending",
+        "requestedAt": 1792080514430
+      },
+      "codeChanges": [
+        {
+          "path": "src/calc.ts",
+          "action": "modify",
+          "content": "import { roundCurrency } from './util.ts';\nexport function computeTax(amount: number, rate: number): number {\n  if (amount <= 0) return 0;\n  // REPRODUCIBLE DEFECT: divided by 20 instead of 100\n  const rawTax = (amount * rate) / 10;\n  return roundCurrency(rawTax);\n}",
+          "summary": "Incorrect intermediate fix"
+        }
+      ],
+      "attempts": [],
+      "verificationHistory": [],
+      "errors": []
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1792080514430,
+      "type": "created",
+      "status": "paused",
+      "message": "Run created."
+    }
+  ],
+  "executionKind": "FIX",
+  "verificationHistory": [],
+  "attempts": []
+}

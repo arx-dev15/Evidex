@@ -66,7 +66,9 @@ export async function documentRoutes(fastify: FastifyInstance) {
       throw new BadRequestError('Filename contains illegal path traversal characters');
     }
 
-    // 3. Orchestrate ingestion workflow
+    // 3. Orchestrate ingestion workflow (supports async background ingestion when ?async=true)
+    const isAsync = (request.query as any)?.async === 'true' || request.headers['x-async'] === 'true';
+
     const document = await documentOrchestrator.processDocumentUpload({
       projectId,
       filename: data.filename,
@@ -74,6 +76,7 @@ export async function documentRoutes(fastify: FastifyInstance) {
       mimeType: data.mimetype,
       fileBuffer,
       requestId: request.id,
+      isAsync,
     });
 
     return reply.status(201).send({ document });

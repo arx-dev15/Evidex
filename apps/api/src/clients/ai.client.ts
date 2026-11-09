@@ -114,7 +114,7 @@ export class AIClient {
         headers,
         body: formData,
       },
-      60000 // 60s timeout for real PDF parsing and embedding
+      180000 // 180s (3m) timeout for large PDF parsing, embedding, and indexing
     );
 
     if (res.status === 400 || res.status === 422) {

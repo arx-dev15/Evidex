@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "runId": "run_1792157633772",
+  "state": {
+    "task": "Fix bug in LegacyPaymentGateway processor",
+    "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-sprint01-auth-r56yub",
+    "status": "failed",
+    "executionKind": "FIX",
+    "executionMode": "semi-auto",
+    "runId": "run_1792157633772",
+    "errors": [
+      "Native FIX completed without a file proposal."
+    ]
+  },
+  "pendingApproval": null,
+  "history": [
+    {
+      "task": "Fix bug in LegacyPaymentGateway processor",
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-sprint01-auth-r56yub",
+      "status": "failed",
+      "executionKind": "FIX",
+      "executionMode": "semi-auto",
+      "runId": "run_1792157633772",
+      "errors": [
+        "Native FIX completed without a file proposal."
+      ]
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1792157634154,
+      "type": "created",
+      "status": "failed",
+      "message": "Run created."
+    }
+  ],
+  "nativeAgent": {
+    "mode": "FIX",
+    "model": "deterministic-local-adapter",
+    "goal": "Fix bug in LegacyPaymentGateway processor",
+    "finalOutput": "Target component 'NonExistentComponent' was not found in the workspace. Verified 0 matching files and 0 matching symbols. Reporting limitation: cannot propose code modifications for an unknown component.",
+    "termination": "completed",
+    "toolCalls": [
+      {
+        "id": "search-unknown",
+        "name": "search_repository",
+        "args": {
+          "query": "NonExistentComponent"
+        },
+        "output": "{\"query\":\"NonExistentComponent\",\"matches\":[],\"truncated\":false}",
+        "durationMs": 3,
+        "policyDecision": "ALLOW"
+      },
+      {
+        "id": "discover-unknown",
+        "name": "discover_files",
+        "args": {
+          "pattern": "NonExistentComponent"
+        },
+        "output": "{\"workspace\":\"C:\\\\Users\\\\Ganesha\\\\AppData\\\\Local\\\\Temp\\\\aegis-sprint01-auth-r56yub\",\"files\":[],\"truncated\":false}",
+        "durationMs": 2,
+        "policyDecision": "ALLOW"
+      }
+    ],
+    "evidence": [],
+    "verification": "insufficient_evidence"
+  },
+  "executionKind": "FIX",
+  "verificationHistory": [],
+  "attempts": []
+}

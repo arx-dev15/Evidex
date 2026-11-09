@@ -22,7 +22,7 @@ describe('GroundGuard Phase 3: Secure Ingestion + Knowledge Indexing Foundation 
   let projectBId: string;
   let documentAId: string;
 
-  // Valid PDF buffers generated and verified with pypdf
+  // Valid PDF buffers generated and verified with docling
   const samplePdfWithRelations = fs.readFileSync(path.resolve(__dirname, '../fixtures/test_relations.pdf'));
   const samplePdfNoRelations = fs.readFileSync(path.resolve(__dirname, '../fixtures/test_no_rel.pdf'));
   const samplePdfProjectB = fs.readFileSync(path.resolve(__dirname, '../fixtures/test_beta.pdf'));

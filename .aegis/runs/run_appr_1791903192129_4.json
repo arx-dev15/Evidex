@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "runId": "run_appr_1791903192129_4",
+  "state": {
+    "task": "Implement user session timeout handler",
+    "plan": [
+      {
+        "id": "step-1",
+        "description": "Design module",
+        "status": "completed"
+      }
+    ],
+    "research": "Mock research analysis complete.",
+    "architecture": "Mock architecture design spec.",
+    "codeChanges": [
+      {
+        "path": "src/auth.ts",
+        "action": "modify",
+        "summary": "Update auth middleware"
+      }
+    ],
+    "testResults": {
+      "passed": true,
+      "totalTests": 1,
+      "passedTests": 1,
+      "failedTests": 0
+    },
+    "reviewResults": {
+      "approved": true,
+      "comments": [
+        "Approved"
+      ]
+    },
+    "errors": [],
+    "status": "reviewing",
+    "retryCount": 0,
+    "maxRetries": 3,
+    "workspace": "",
+    "executionLog": [
+      "[DEV-TOOL] Executed file changes safely",
+      "[HUMAN-APPROVAL-GATE] Execution paused for run run_appr_1791903192129_4. Created ApprovalRequest appr_1791903192137_6ixii.",
+      "[DEV-APPLY] Workspace is empty (simulation mode). Skipping physical disk writes."
+    ],
+    "recoveryContext": [],
+    "runId": "run_appr_1791903192129_4",
+    "memoryContext": "",
+    "pendingApproval": null,
+    "executionMode": "semi-auto",
+    "approvalDecision": {
+      "approvalId": "appr_1791903192137_6ixii",
+      "action": "approve",
+      "decidedAt": 1791903192140
+    },
+    "changeEvidence": null
+  },
+  "pendingApproval": null,
+  "history": [
+    {
+      "task": "Implement user session timeout handler",
+      "plan": [],
+      "research": "",
+      "architecture": "",
+      "codeChanges": [],
+      "testResults": null,
+      "reviewResults": null,
+      "errors": [],
+      "status": "idle",
+      "retryCount": 0,
+      "maxRetries": 3,
+      "workspace": "",
+      "executionLog": [],
+      "recoveryContext": [],
+      "runId": "run_appr_1791903192129_4",
+      "executionKind": "WORKFLOW",
+      "memoryContext": "",
+      "pendingApproval": null,
+      "approvalDecision": null,
+      "executionMode": "semi-auto",
+      "changeEvidence": null
+    },
+    {
+      "task": "Implement user session timeout handler",
+      "plan": [
+        {
+          "id": "step-1",
+          "description": "Design module",
+          "status": "completed"
+        }
+      ],
+      "research": "Mock research analysis complete.",
+      "architecture": "Mock architecture design spec.",
+      "codeChanges": [
+        {
+          "path": "src/auth.ts",
+          "action": "modify",
+          "summary": "Update auth middleware"
+        }
+      ],
+      "testResults": null,
+      "reviewResults": null,
+      "errors": [],
+      "status": "paused",
+      "retryCount": 0,
+      "maxRetries": 3,
+      "workspace": "",
+      "executionLog": [
+        "[DEV-TOOL] Executed file changes safely",
+        "[HUMAN-APPROVAL-GATE] Execution paused for run run_appr_1791903192129_4. Created ApprovalRequest appr_1791903192137_6ixii."
+      ],
+      "recoveryContext": [],
+      "runId": "run_appr_1791903192129_4",
+      "memoryContext": "",
+      "pendingApproval": {
+        "id": "appr_1791903192137_6ixii",
+        "runId": "run_appr_1791903192129_4",
+        "type": "code-review",
+        "action": "write_file",
+        "title": "Approve code changes for: Implement user session timeout handler",
+        "description": "Developer proposes 1 file change(s):\n- MODIFY src/auth.ts: Update auth middleware",
+        "target": "src/auth.ts",
+        "riskLevel": "high",
+        "requestedBy": "developerNode",
+        "status": "pending",
+        "requestedAt": 1791903192137
+      },
+      "executionMode": "semi-auto",
+      "approvalDecision": null,
+      "changeEvidence": null
+    },
+    {
+      "task": "Implement user session timeout handler",
+      "plan": [
+        {
+          "id": "step-1",
+          "description": "Design module",
+          "status": "completed"
+        }
+      ],
+      "research": "Mock research analysis complete.",
+      "architecture": "Mock architecture design spec.",
+      "codeChanges": [
+        {
+          "path": "src/auth.ts",
+          "action": "modify",
+          "summary": "Update auth middleware"
+        }
+      ],
+      "testResults": {
+        "passed": true,
+        "totalTests": 1,
+        "passedTests": 1,
+        "failedTests": 0
+      },
+      "reviewResults": {
+        "approved": true,
+        "comments": [
+          "Approved"
+        ]
+      },
+      "errors": [],
+      "status": "reviewing",
+      "retryCount": 0,
+      "maxRetries": 3,
+      "workspace": "",
+      "executionLog": [
+        "[DEV-TOOL] Executed file changes safely",
+        "[HUMAN-APPROVAL-GATE] Execution paused for run run_appr_1791903192129_4. Created ApprovalRequest appr_1791903192137_6ixii.",
+        "[DEV-APPLY] Workspace is empty (simulation mode). Skipping physical disk writes."
+      ],
+      "recoveryContext": [],
+      "runId": "run_appr_1791903192129_4",
+      "memoryContext": "",
+      "pendingApproval": null,
+      "executionMode": "semi-auto",
+      "approvalDecision": {
+        "approvalId": "appr_1791903192137_6ixii",
+        "action": "approve",
+        "decidedAt": 1791903192140
+      },
+      "changeEvidence": null
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1791903192130,
+      "type": "created",
+      "status": "idle",
+      "message": "Run created."
+    },
+    {
+      "timestamp": 1791903192138,
+      "type": "approval_requested",
+      "status": "paused",
+      "message": "Approval requested: appr_1791903192137_6ixii"
+    },
+    {
+      "timestamp": 1791903192147,
+      "type": "approval_resolved",
+      "status": "reviewing",
+      "message": "Approval appr_1791903192137_6ixii resolved with action \"approve\"."
+    },
+    {
+      "timestamp": 1791903192149,
+      "type": "state_changed",
+      "status": "reviewing",
+      "message": "Run state updated to reviewing."
+    }
+  ]
+}

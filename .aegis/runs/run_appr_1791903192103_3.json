@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "runId": "run_appr_1791903192103_3",
+  "state": {
+    "task": "Delete legacy authentication routes",
+    "plan": [
+      {
+        "id": "step-1",
+        "description": "Design module",
+        "status": "completed"
+      }
+    ],
+    "research": "Mock research analysis complete.",
+    "architecture": "Mock architecture design spec.",
+    "codeChanges": [
+      {
+        "path": "src/auth.ts",
+        "action": "modify",
+        "summary": "Update auth middleware"
+      }
+    ],
+    "testResults": null,
+    "reviewResults": null,
+    "errors": [
+      "Action rejected by human reviewer: Rejecting file deletion: legacy routes are still needed for backwards compatibility."
+    ],
+    "status": "failed",
+    "retryCount": 0,
+    "maxRetries": 3,
+    "workspace": "",
+    "executionLog": [
+      "[DEV-TOOL] Executed file changes safely",
+      "[HUMAN-APPROVAL-GATE] Execution paused for run run_appr_1791903192103_3. Created ApprovalRequest appr_1791903192117_z3000.",
+      "[HUMAN-APPROVAL-REJECTED] Action rejected by human reviewer. Reason: \"Rejecting file deletion: legacy routes are still needed for backwards compatibility.\". Protected changes skipped safely."
+    ],
+    "recoveryContext": [],
+    "runId": "run_appr_1791903192103_3",
+    "memoryContext": "",
+    "pendingApproval": null,
+    "executionMode": "semi-auto",
+    "approvalDecision": {
+      "approvalId": "appr_1791903192117_z3000",
+      "action": "reject",
+      "reason": "Rejecting file deletion: legacy routes are still needed for backwards compatibility.",
+      "decidedAt": 1791903192121
+    },
+    "changeEvidence": null
+  },
+  "pendingApproval": null,
+  "history": [
+    {
+      "task": "Delete legacy authentication routes",
+      "plan": [],
+      "research": "",
+      "architecture": "",
+      "codeChanges": [],
+      "testResults": null,
+      "reviewResults": null,
+      "errors": [],
+      "status": "idle",
+      "retryCount": 0,
+      "maxRetries": 3,
+      "workspace": "",
+      "executionLog": [],
+      "recoveryContext": [],
+      "runId": "run_appr_1791903192103_3",
+      "executionKind": "WORKFLOW",
+      "memoryContext": "",
+      "pendingApproval": null,
+      "approvalDecision": null,
+      "executionMode": "semi-auto",
+      "changeEvidence": null
+    },
+    {
+      "task": "Delete legacy authentication routes",
+      "plan": [
+        {
+          "id": "step-1",
+          "description": "Design module",
+          "status": "completed"
+        }
+      ],
+      "research": "Mock research analysis complete.",
+      "architecture": "Mock architecture design spec.",
+      "codeChanges": [
+        {
+          "path": "src/auth.ts",
+          "action": "modify",
+          "summary": "Update auth middleware"
+        }
+      ],
+      "testResults": null,
+      "reviewResults": null,
+      "errors": [],
+      "status": "paused",
+      "retryCount": 0,
+      "maxRetries": 3,
+      "workspace": "",
+      "executionLog": [
+        "[DEV-TOOL] Executed file changes safely",
+        "[HUMAN-APPROVAL-GATE] Execution paused for run run_appr_1791903192103_3. Created ApprovalRequest appr_1791903192117_z3000."
+      ],
+      "recoveryContext": [],
+      "runId": "run_appr_1791903192103_3",
+      "memoryContext": "",
+      "pendingApproval": {
+        "id": "appr_1791903192117_z3000",
+        "runId": "run_appr_1791903192103_3",
+        "type": "code-review",
+        "action": "write_file",
+        "title": "Approve code changes for: Delete legacy authentication routes",
+        "description": "Developer proposes 1 file change(s):\n- MODIFY src/auth.ts: Update auth middleware",
+        "target": "src/auth.ts",
+        "riskLevel": "high",
+        "requestedBy": "developerNode",
+        "status": "pending",
+        "requestedAt": 1791903192117
+      },
+      "executionMode": "semi-auto",
+      "approvalDecision": null,
+      "changeEvidence": null
+    },
+    {
+      "task": "Delete legacy authentication routes",
+      "plan": [
+        {
+          "id": "step-1",
+          "description": "Design module",
+          "status": "completed"
+        }
+      ],
+      "research": "Mock research analysis complete.",
+      "architecture": "Mock architecture design spec.",
+      "codeChanges": [
+        {
+          "path": "src/auth.ts",
+          "action": "modify",
+          "summary": "Update auth middleware"
+        }
+      ],
+      "testResults": null,
+      "reviewResults": null,
+      "errors": [
+        "Action rejected by human reviewer: Rejecting file deletion: legacy routes are still needed for backwards compatibility."
+      ],
+      "status": "failed",
+      "retryCount": 0,
+      "maxRetries": 3,
+      "workspace": "",
+      "executionLog": [
+        "[DEV-TOOL] Executed file changes safely",
+        "[HUMAN-APPROVAL-GATE] Execution paused for run run_appr_1791903192103_3. Created ApprovalRequest appr_1791903192117_z3000.",
+        "[HUMAN-APPROVAL-REJECTED] Action rejected by human reviewer. Reason: \"Rejecting file deletion: legacy routes are still needed for backwards compatibility.\". Protected changes skipped safely."
+      ],
+      "recoveryContext": [],
+      "runId": "run_appr_1791903192103_3",
+      "memoryContext": "",
+      "pendingApproval": null,
+      "executionMode": "semi-auto",
+      "approvalDecision": {
+        "approvalId": "appr_1791903192117_z3000",
+        "action": "reject",
+        "reason": "Rejecting file deletion: legacy routes are still needed for backwards compatibility.",
+        "decidedAt": 1791903192121
+      },
+      "changeEvidence": null
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1791903192104,
+      "type": "created",
+      "status": "idle",
+      "message": "Run created."
+    },
+    {
+      "timestamp": 1791903192119,
+      "type": "approval_requested",
+      "status": "paused",
+      "message": "Approval requested: appr_1791903192117_z3000"
+    },
+    {
+      "timestamp": 1791903192126,
+      "type": "approval_resolved",
+      "status": "failed",
+      "message": "Approval appr_1791903192117_z3000 resolved with action \"reject\"."
+    },
+    {
+      "timestamp": 1791903192128,
+      "type": "state_changed",
+      "status": "failed",
+      "message": "Run state updated to failed."
+    }
+  ]
+}

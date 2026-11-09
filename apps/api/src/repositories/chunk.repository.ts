@@ -14,16 +14,23 @@ export class ChunkRepository {
       // 1. Atomic Idempotency: delete existing chunks for document
       await client.query('DELETE FROM chunks WHERE document_id = $1', [documentId]);
 
-      // 2. Insert new chunks with lineage inside the same transaction
-      for (const chunk of chunks) {
-        const chunkIdx = chunk.chunk_index ?? chunk.chunkIndex ?? 0;
-        const pageNum = chunk.page_number ?? chunk.pageNumber ?? 1;
-        const identifiersJson = JSON.stringify(chunk.identifiers || []);
+      // 2. Insert new chunks with lineage inside the same transaction in batches
+      const BATCH_SIZE = 100;
+      for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
+        const batch = chunks.slice(i, i + BATCH_SIZE);
+        const values: any[] = [];
+        const placeholders: string[] = [];
 
-        await client.query(
-          `INSERT INTO chunks (id, document_id, chunk_index, page_number, text, section, heading, identifiers, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [
+        batch.forEach((chunk, idx) => {
+          const chunkIdx = chunk.chunk_index ?? chunk.chunkIndex ?? 0;
+          const pageNum = chunk.page_number ?? chunk.pageNumber ?? 1;
+          const identifiersJson = JSON.stringify(chunk.identifiers || []);
+          const offset = idx * 9;
+
+          placeholders.push(
+            `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9})`
+          );
+          values.push(
             chunk.id,
             documentId,
             chunkIdx,
@@ -32,8 +39,14 @@ export class ChunkRepository {
             chunk.section || null,
             chunk.heading || null,
             identifiersJson,
-            now,
-          ]
+            now
+          );
+        });
+
+        await client.query(
+          `INSERT INTO chunks (id, document_id, chunk_index, page_number, text, section, heading, identifiers, created_at)
+           VALUES ${placeholders.join(', ')}`,
+          values
         );
       }
 

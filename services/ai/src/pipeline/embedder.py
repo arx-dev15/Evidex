@@ -3,6 +3,9 @@ import logging
 import threading
 from typing import List
 
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+
 logger = logging.getLogger("m2-embedder")
 
 MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2")
@@ -51,7 +54,12 @@ def _load_model():
     try:
         from sentence_transformers import SentenceTransformer
         logger.info(f"Loading SentenceTransformer model '{MODEL_NAME}'...")
-        loaded = SentenceTransformer(MODEL_NAME)
+        try:
+            # Fast-path: load from local cache without blocking for HuggingFace Hub network checks
+            loaded = SentenceTransformer(MODEL_NAME, local_files_only=True)
+        except Exception:
+            # Fallback to online fetch if model is not yet cached locally
+            loaded = SentenceTransformer(MODEL_NAME)
 
         # Validate embedding dimension at load time — fail fast before any request.
         test_embedding = loaded.encode(["dimension validation probe"], convert_to_numpy=True)
@@ -65,6 +73,15 @@ def _load_model():
             )
 
         logger.info(f"Model '{MODEL_NAME}' loaded and validated (dim={actual_dim}).")
+        try:
+            import torch
+            num_cores = os.cpu_count() or 8
+            optimal_threads = min(8, num_cores)
+            torch.set_num_threads(optimal_threads)
+            logger.info(f"PyTorch CPU inference threads configured to {optimal_threads}.")
+        except Exception:
+            pass
+
         _model = loaded
         MODEL_INIT_MS = round((__import__("time").perf_counter() - _init_started) * 1000.0, 1)
         return _model
@@ -96,7 +113,13 @@ def generate_embeddings(texts: List[str]) -> List[List[float]]:
 
     model = get_model()
     if model != "MOCK" and hasattr(model, "encode"):
-        embeddings = model.encode(texts, convert_to_numpy=True)
+        bs = 64 if len(texts) > 64 else 32
+        try:
+            import torch
+            with torch.inference_mode():
+                embeddings = model.encode(texts, batch_size=bs, convert_to_numpy=True, show_progress_bar=False)
+        except Exception:
+            embeddings = model.encode(texts, batch_size=bs, convert_to_numpy=True, show_progress_bar=False)
         result = [emb.tolist() for emb in embeddings]
         if result and len(result[0]) != EMBEDDING_DIM:
             raise RuntimeError(

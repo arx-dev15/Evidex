@@ -42,6 +42,7 @@ interface QueuedFile {
   status: 'selected' | 'uploading' | 'processing' | 'ready' | 'failed';
   errorMessage?: string;
   documentId?: string;
+  estimatedChunks: number;
 }
 
 interface DocumentUploadModalProps {
@@ -106,6 +107,7 @@ export function DocumentUploadModal({
         id: `${file.name}-${file.size}-${Date.now()}-${Math.random()}`,
         file,
         status: 'selected',
+        estimatedChunks: Math.max(1, Math.round(file.size / 1800)),
       });
     }
 
@@ -309,8 +311,13 @@ export function DocumentUploadModal({
                       <div className="min-w-0">
                         <p className="font-medium text-foreground truncate">{item.file.name}</p>
                         <p className="text-[10px] text-muted-foreground font-mono">
-                          {formatBytes(item.file.size)}
+                          {formatBytes(item.file.size)} • ~{item.estimatedChunks} chunks (est.)
                         </p>
+                        {item.status === 'failed' && item.errorMessage && (
+                          <p className="text-[10px] text-destructive truncate max-w-[280px]" title={item.errorMessage}>
+                            {item.errorMessage}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -331,7 +338,7 @@ export function DocumentUploadModal({
                       {item.status === 'processing' && (
                         <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-amber-500 border-amber-500/30 flex items-center gap-1">
                           <Clock className="h-2.5 w-2.5 animate-spin" />
-                          <span>Processing…</span>
+                          <span>Processing (~{item.estimatedChunks} est.)</span>
                         </Badge>
                       )}
 

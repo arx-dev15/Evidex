@@ -54,6 +54,7 @@ class Candidate(BaseModel):
     section: Optional[str] = None
     heading: Optional[str] = None
     identifiers: List[str] = Field(default_factory=list)
+    parentText: Optional[str] = None
 
     denseScore: Optional[float] = None
     lexicalScore: Optional[float] = None
@@ -204,6 +205,7 @@ class EvidenceItem(BaseModel):
     section: Optional[str] = None
     heading: Optional[str] = None
     identifiers: List[str] = Field(default_factory=list)
+    parentText: Optional[str] = None
     sources: List[str] = Field(default_factory=list)
     rrfScore: Optional[float] = None
     rerankScore: Optional[float] = None
@@ -1706,6 +1708,7 @@ def execute_completion_search(
             documentId=hit.get("documentId", ""),
             projectId=hit.get("projectId", project_id),
             text=hit.get("text", ""),
+            parentText=hit.get("parentText") or hit.get("text", ""),
             chunkIndex=hit.get("chunkIndex", 0),
             pageNumber=hit.get("pageNumber", 1),
             section=hit.get("section"),
@@ -1736,6 +1739,7 @@ def execute_completion_search(
                 documentId=hit.get("documentId", ""),
                 projectId=hit.get("projectId", project_id),
                 text=hit.get("text", ""),
+            parentText=hit.get("parentText") or hit.get("text", ""),
                 pageNumber=hit.get("pageNumber", 1),
                 identifiers=lex_idents,
                 lexicalScore=float(hit.get("score", 0.0)),
@@ -2191,6 +2195,7 @@ def retrieve_evidence(
             documentId=hit.get("documentId", ""),
             projectId=hit.get("projectId", project_id),
             text=hit.get("text", ""),
+            parentText=hit.get("parentText") or hit.get("text", ""),
             chunkIndex=hit.get("chunkIndex", 0),
             pageNumber=hit.get("pageNumber", 1),
             section=hit.get("section"),
@@ -2226,6 +2231,7 @@ def retrieve_evidence(
                 documentId=hit.get("documentId", ""),
                 projectId=hit.get("projectId", project_id),
                 text=hit.get("text", ""),
+            parentText=hit.get("parentText") or hit.get("text", ""),
                 pageNumber=hit.get("pageNumber", 1),
                 identifiers=lex_idents,
                 lexicalScore=float(hit.get("score", 0.0)),
@@ -2255,6 +2261,7 @@ def retrieve_evidence(
                 documentId=hit.get("documentId", ""),
                 projectId=hit.get("projectId", project_id),
                 text=hit.get("text", ""),
+            parentText=hit.get("parentText") or hit.get("text", ""),
                 pageNumber=hit.get("pageNumber", 1),
                 graphScore=float(hit.get("score", 1.0)),
                 graphRank=rank,
@@ -2546,6 +2553,7 @@ def retrieve_evidence(
             chunkId=cand.chunkId,
             documentId=cand.documentId,
             text=cand.text,
+            parentText=getattr(cand, "parentText", None) or cand.text,
             pageNumber=cand.pageNumber,
             section=cand.section,
             heading=cand.heading,

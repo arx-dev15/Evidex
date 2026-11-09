@@ -256,6 +256,7 @@ class QdrantStore:
                 "revision": chunk.get("revision"),
                 "identifierKeys": chunk.get("identifierKeys", []),
                 "text": chunk.get("text", ""),
+                "parentText": chunk.get("parent_text") or chunk.get("parentText") or chunk.get("text", ""),
                 "metadata": chunk.get("metadata", {}),
             }
             points.append(PointStruct(id=point_id, vector=vector, payload=payload))
@@ -357,6 +358,7 @@ class QdrantStore:
                 "heading": payload.get("heading"),
                 "identifierKeys": payload.get("identifierKeys", []),
                 "text": payload.get("text", ""),
+                "parentText": payload.get("parentText", payload.get("text", "")),
                 "score": hit.score,
                 "metadata": payload.get("metadata", {}),
             })

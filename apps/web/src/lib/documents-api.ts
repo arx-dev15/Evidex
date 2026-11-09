@@ -29,7 +29,7 @@ export async function uploadDocument(projectId: string, file: File): Promise<Doc
   formData.append('file', file, file.name);
 
   const res = await apiClient.post<{ document: Document }>(
-    `/v1/projects/${projectId}/documents`,
+    `/v1/projects/${projectId}/documents?async=true`,
     formData
   );
   return res.document;

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "runId": "run_cancel_1792080514435",
+  "state": {
+    "runId": "run_cancel_1792080514435",
+    "task": "Long running task",
+    "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-finJkD",
+    "status": "cancelled",
+    "errors": [],
+    "executionKind": "WORKFLOW",
+    "attempts": [],
+    "verificationHistory": [],
+    "pendingApproval": null
+  },
+  "pendingApproval": null,
+  "history": [
+    {
+      "runId": "run_cancel_1792080514435",
+      "task": "Long running task",
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-finJkD",
+      "status": "investigating",
+      "errors": [],
+      "executionKind": "WORKFLOW"
+    },
+    {
+      "runId": "run_cancel_1792080514435",
+      "task": "Long running task",
+      "workspace": "C:\\Users\\Ganesha\\AppData\\Local\\Temp\\aegis-unified-val-finJkD",
+      "status": "cancelled",
+      "errors": [],
+      "executionKind": "WORKFLOW",
+      "attempts": [],
+      "verificationHistory": [],
+      "pendingApproval": null
+    }
+  ],
+  "events": [
+    {
+      "timestamp": 1792080514435,
+      "type": "created",
+      "status": "investigating",
+      "message": "Run created."
+    },
+    {
+      "timestamp": 1792080514439,
+      "type": "state_changed",
+      "status": "cancelled",
+      "message": "Run cancelled by user request."
+    }
+  ],
+  "executionKind": "WORKFLOW",
+  "verificationHistory": [],
+  "attempts": []
+}

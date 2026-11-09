@@ -1,4 +1,5 @@
 import os
+import concurrent.futures
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["OMP_NUM_THREADS"] = "1"
@@ -1059,7 +1060,6 @@ async def ingest(
             )
 
         texts = [c["text"] for c in chunks]
-        embeddings = generate_embeddings(texts)
 
         # Multi-Store Indexing with Compensating Cleanup on Partial Failure
         qdrant_written = False
@@ -1068,6 +1068,30 @@ async def ingest(
         edges_count = 0
 
         try:
+            # Concurrently dispatch Tantivy lexical indexing and NetworkX graph extraction
+            # while dense embeddings are computed on CPU (saves ~500ms pipeline latency)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                future_tantivy = executor.submit(
+                    tantivy_store.index_chunks,
+                    project_id=proj_id,
+                    document_id=doc_id,
+                    chunks=chunks
+                )
+                future_graph = executor.submit(
+                    graph_store.process_and_persist_chunks,
+                    project_id=proj_id,
+                    document_id=doc_id,
+                    chunks=chunks
+                )
+
+                embeddings = generate_embeddings(texts)
+
+                future_tantivy.result()
+                tantivy_written = True
+
+                edges_count = future_graph.result()
+                networkx_written = True
+
             # Stage 2: Qdrant Dense Indexing
             qdrant_store.upsert_chunks(
                 project_id=proj_id,
@@ -1076,22 +1100,6 @@ async def ingest(
                 embeddings=embeddings
             )
             qdrant_written = True
-
-            # Stage 3: Tantivy Lexical BM25 Indexing
-            tantivy_store.index_chunks(
-                project_id=proj_id,
-                document_id=doc_id,
-                chunks=chunks
-            )
-            tantivy_written = True
-
-            # Stage 4: NetworkX Evidence-Grounded Extraction
-            edges_count = graph_store.process_and_persist_chunks(
-                project_id=proj_id,
-                document_id=doc_id,
-                chunks=chunks
-            )
-            networkx_written = True
 
         except Exception as indexing_err:
             logger.error(f"Ingestion indexing failure at doc_id={doc_id}: {indexing_err}. Initiating compensating cleanup...")
@@ -1124,6 +1132,22 @@ async def ingest(
                 errorMessage=f"Indexing failure: {indexing_err}. Compensating cleanup: {'clean' if not cleanup_errors else '; '.join(cleanup_errors)}"
             )
 
+        # Prepare lightweight chunk payloads for Node.js persistence
+        # (excludes redundant parent_text which is already indexed in Qdrant)
+        response_chunks = [
+            {
+                "id": c["id"],
+                "chunk_index": c.get("chunk_index", 0),
+                "page_number": c.get("page_number", 1),
+                "text": c["text"],
+                "section": c.get("section"),
+                "heading": c.get("heading"),
+                "identifiers": c.get("identifiers", []),
+                "identifierKeys": c.get("identifierKeys", []),
+            }
+            for c in chunks
+        ]
+
         return IngestResponse(
             documentId=doc_id,
             status="completed",
@@ -1134,7 +1158,7 @@ async def ingest(
                 networkx=True,
                 graphEdgesCount=edges_count
             ),
-            chunks=chunks
+            chunks=response_chunks
         )
 
     except Exception as e:

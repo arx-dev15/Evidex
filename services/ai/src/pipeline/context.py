@@ -103,6 +103,7 @@ class ContextBuilder:
         included: List[EvidenceItem] = []
         omitted: List[EvidenceItem] = []
         seen_chunks = set()
+        seen_parents = set()
 
         blocks = []
         current_chars = 0
@@ -114,8 +115,20 @@ class ContextBuilder:
                 continue
             seen_chunks.add(cid)
 
-            # 2. Sanitize against prompt injection
-            clean_chunk_text = sanitize_evidence_text(getattr(item, "text", ""))
+            doc_id = getattr(item, "document_id", None) or getattr(item, "documentId", None) or "unknown_doc"
+            page_no = getattr(item, "page_number", None) or getattr(item, "pageNumber", None)
+            section = getattr(item, "section", None)
+
+            # Deduplicate by parent section context to avoid redundant blocks while preserving full context
+            parent_key = (doc_id, page_no, section) if (page_no is not None or section is not None) else None
+            if parent_key and parent_key in seen_parents:
+                continue
+            if parent_key:
+                seen_parents.add(parent_key)
+
+            # 2. Use parent contextual window (full table/section markdown) if available, falling back to chunk text
+            evidence_content = getattr(item, "parentText", None) or getattr(item, "parent_text", None) or getattr(item, "text", "")
+            clean_chunk_text = sanitize_evidence_text(evidence_content)
 
             # 3. Format evidence block with explicit provenance (human-readable source name preferred)
             doc_id = getattr(item, "document_id", None) or getattr(item, "documentId", None) or "unknown_doc"

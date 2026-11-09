@@ -150,6 +150,8 @@ class GraphStore:
 
             edges_added = 0
             for chunk in chunks:
+                if len(chunk.get("identifierKeys", [])) < 2:
+                    continue
                 chunk_text = chunk.get("text", "")
                 page_no = chunk.get("page_number", 1)
                 chunk_id = chunk.get("id", "")
