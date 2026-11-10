@@ -844,7 +844,9 @@ class TestArchitecturalCorrectness(unittest.TestCase):
 
     def test_f_canonical_claim_states_in_contracts(self):
         import pathlib
-        repo_root = pathlib.Path(__file__).resolve().parent.parent.parent
+        # Resolve repo root from services/ai/tests/
+        curr = pathlib.Path(__file__).resolve()
+        repo_root = curr.parents[3] if len(curr.parents) > 3 and (curr.parents[3] / "packages").exists() else curr.parents[2]
         contracts_path = repo_root / "packages" / "contracts" / "src" / "index.ts"
         contracts_src = contracts_path.read_text(encoding="utf-8")
         for state in ("pending", "verified", "flagged", "recovered", "needs_review"):

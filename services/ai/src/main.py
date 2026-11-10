@@ -1279,31 +1279,23 @@ def _is_genuine_naked_referent(q_str: str, ctx: Optional[List[Dict[str, Any]]]) 
     return any(re.search(p, clean) for p in doc_referent_patterns)
 
 
-@app.post("/generate", response_model=GenerateResult)
-async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Header(None)):
+async def _pipeline_event_stream(
+    payload: GenerateRequest,
+    req_id: str,
+    gen_id: str,
+) -> AsyncIterator[Tuple[str, Dict[str, Any]]]:
     """
-    Canonical Phase 5 Grounded Generation Pipeline with Query Intelligence:
-    0a. Conversational/product-help fast path (no retrieval)
-    0b. Semantic QueryPlan via understand_query (1 Gemini call max; safe fallback on failure)
-    1.  QueryPlan-guided retrieval:
-        - focused: single retrieve_evidence call on standalone_query
-        - broad/comparative: multi-query retrieve_evidence, merge, deduplicate by chunkId
-    2.  Sufficiency gate (threshold=0.35, unchanged)
-    3.  On insufficient + plausibly-project-related: ONE semantic fallback expansion
-    4.  If clarification needed: return clarification question
-    5.  If still insufficient: abstain
-    6.  LLM grounded generation with claim extraction
-    M2 never calls M1. Planner failure MUST NOT cause 500.
+    Unified canonical Phase 5 generation pipeline generator.
+    Yields (event_type, event_payload) tuples consumed by:
+    - /generate/stream (formatted directly as SSE)
+    - /generate (collects final generation.completed and returns GenerateResult)
+    Guarantees 100% algorithmic and transport parity with zero duplicated logic.
     """
-    req_id = payload.requestId or x_request_id or f"req_{uuid.uuid4().hex[:12]}"
-    gen_id = payload.generationId or f"gen_{uuid.uuid4().hex[:12]}"
-    top_k = (payload.options or {}).get("topK", 5)
+    seq = 1
     request_started = time.perf_counter()
+    top_k = (payload.options or {}).get("topK", 5)
 
-    logger.info(
-        "[/generate start] project_id=%s req_id=%s gen_id=%s query='%s'",
-        payload.projectId, req_id, gen_id, payload.query
-    )
+    yield ("generation.started", {"generationId": gen_id, "requestId": req_id})
 
     # Sanitize conversation context to prevent meta-message contamination (e.g. 'answer brooo', 'hello?')
     clean_conv_ctx = None
@@ -1336,14 +1328,8 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
                 f"for challenge turn '{payload.query}'"
             )
 
-    # Step 0a: Legacy conversational/product-help fast path (fast deterministic routing -> natural LLM generation)
-    # Challenge retries bypass social/help fast-path to retrieve document evidence
+    # Step 0a: Intent classification
     intent, sub_intent = ("grounded", None) if is_challenge_retry else classify_intent(payload.query)
-    logger.info(
-        "[/generate intent] project_id=%s req_id=%s intent=%s sub_intent=%s challenge_retry=%s",
-        payload.projectId, req_id, intent, sub_intent, is_challenge_retry
-    )
-
     try:
         proj_context = get_project_knowledge_summary(payload.projectId)
     except Exception:
@@ -1351,7 +1337,6 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
     project_name = proj_context.get("projectName") if isinstance(proj_context, dict) else None
 
     if intent == "conversational" and not is_challenge_retry:
-        logger.info("[/generate responseMode] conversational_llm")
         reply = await generate_social_response(
             user_message=payload.query,
             sub_intent=sub_intent or "greeting",
@@ -1359,7 +1344,12 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
             recent_context=clean_conv_ctx,
             llm_runtime=llm_runtime,
         )
-        return GenerateResult(
+        yield ("answer.started", {"generationId": gen_id})
+        yield ("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
+        seq += 1
+        yield ("answer.completed", {"generationId": gen_id, "answer": reply})
+        yield ("claims.completed", {"generationId": gen_id, "claims": []})
+        final_res = GenerateResult(
             requestId=req_id,
             generationId=gen_id,
             status="completed",
@@ -1370,16 +1360,22 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
             metadata={"intent": "conversational", "subIntent": sub_intent, "abstention": False},
             claims=[]
         )
+        yield ("generation.completed", final_res.model_dump())
+        return
 
     if intent == "product_help" and not is_challenge_retry:
-        logger.info("[/generate responseMode] conversational_llm")
         reply = await generate_product_help_llm(
             user_message=payload.query,
             project_name=project_name,
             recent_context=clean_conv_ctx,
             llm_runtime=llm_runtime,
         )
-        return GenerateResult(
+        yield ("answer.started", {"generationId": gen_id})
+        yield ("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
+        seq += 1
+        yield ("answer.completed", {"generationId": gen_id, "answer": reply})
+        yield ("claims.completed", {"generationId": gen_id, "claims": []})
+        final_res = GenerateResult(
             requestId=req_id,
             generationId=gen_id,
             status="completed",
@@ -1390,8 +1386,11 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
             metadata={"intent": "product_help", "abstention": False},
             claims=[]
         )
+        yield ("generation.completed", final_res.model_dump())
+        return
 
-    # Step 0b: Semantic Query Understanding (1 Gemini call; safe fallback on any failure)
+    # Step 0b: Semantic Query Understanding
+    yield ("planning.started", {"generationId": gen_id})
     planning_started = time.perf_counter()
     try:
         plan = await understand_query(
@@ -1406,21 +1405,25 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
         plan = _make_fallback_plan(effective_query)
         planning_latency_ms = int((time.perf_counter() - planning_started) * 1000)
 
-    logger.info(
-        "[/generate plan] task=%s mode=%s queries=%d standalone='%s'",
-        plan.task, plan.retrieval_mode, len(plan.search_queries), plan.standalone_query[:80]
-    )
+    yield ("planning.completed", {
+        "generationId": gen_id,
+        "plannerSource": getattr(plan, "planner_source", "llm"),
+        "latencyMs": planning_latency_ms,
+    })
 
-    # If planner signaled clarification, only short-circuit if query is an upfront naked referent
     if plan.needs_clarification:
-        if _is_genuine_naked_referent(payload.query, payload.conversationContext):
-            logger.info("[/generate responseMode] clarification (genuine naked referent)")
+        if _is_genuine_naked_referent(payload.query, clean_conv_ctx):
             clarification_msg = await generate_clarification_llm(
                 user_query=payload.query,
                 structured_clarification=plan.clarification_question,
                 llm_runtime=llm_runtime,
             )
-            return GenerateResult(
+            yield ("answer.started", {"generationId": gen_id})
+            yield ("answer.delta", {"generationId": gen_id, "delta": clarification_msg, "sequence": seq})
+            seq += 1
+            yield ("answer.completed", {"generationId": gen_id, "answer": clarification_msg})
+            yield ("claims.completed", {"generationId": gen_id, "claims": []})
+            final_res = GenerateResult(
                 requestId=req_id,
                 generationId=gen_id,
                 status="completed",
@@ -1431,15 +1434,13 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
                 metadata={"intent": "clarification", "abstention": False, "task": plan.task},
                 claims=[]
             )
+            yield ("generation.completed", final_res.model_dump())
+            return
         else:
-            # Query has substantive search anchors: defer to project evidence retrieval
-            logger.info("[/generate clarification bypassed] Query has substantive search entities; proceeding to project retrieval")
             plan.needs_clarification = False
 
-    # For social/product_help tasks: verify query is actually a social greeting/farewell
     from src.pipeline.query_understanding import _is_social
     if plan.task == "social" and _is_social(payload.query):
-        logger.info("[/generate responseMode] conversational_llm")
         reply = await generate_social_response(
             user_message=payload.query,
             sub_intent="greeting",
@@ -1447,34 +1448,43 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
             recent_context=payload.conversationContext,
             llm_runtime=llm_runtime,
         )
-        return GenerateResult(
+        yield ("answer.started", {"generationId": gen_id})
+        yield ("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
+        seq += 1
+        yield ("answer.completed", {"generationId": gen_id, "answer": reply})
+        yield ("claims.completed", {"generationId": gen_id, "claims": []})
+        final_res = GenerateResult(
             requestId=req_id, generationId=gen_id, status="completed",
             answer=reply, evidence=[], sufficiency=None,
             modelVersion="groundguard-conversational",
             metadata={"intent": "social", "abstention": False}, claims=[]
         )
+        yield ("generation.completed", final_res.model_dump())
+        return
+
     if plan.task == "product_help":
-        logger.info("[/generate responseMode] conversational_llm")
         reply = await generate_product_help_llm(
             user_message=payload.query,
             project_name=project_name,
             recent_context=payload.conversationContext,
             llm_runtime=llm_runtime,
         )
-        return GenerateResult(
+        yield ("answer.started", {"generationId": gen_id})
+        yield ("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
+        seq += 1
+        yield ("answer.completed", {"generationId": gen_id, "answer": reply})
+        yield ("claims.completed", {"generationId": gen_id, "claims": []})
+        final_res = GenerateResult(
             requestId=req_id, generationId=gen_id, status="completed",
             answer=reply, evidence=[], sufficiency=None,
             modelVersion="groundguard-product-help",
             metadata={"intent": "product_help", "abstention": False}, claims=[]
         )
+        yield ("generation.completed", final_res.model_dump())
+        return
 
-    # Step 1: 4-Dimensional Information-Need Guided Retrieval Orchestration
-    # Strategies:
-    # 1. coverage: document overview / contents / summary (representative chunks in reading order)
-    # 2. section: exact heading lexical match + bounded successor chunk neighborhood expansion
-    # 3. procedural: source-ordered evidence (pageNumber, chunkIndex)
-    # 4. comparative / cross_document / broad: multi-query retrieval with document diversity
-    # 5. focused: high-precision single-query retrieval with preserved technical tokens
+    # Step 1: Retrieval
+    focused_q = plan.standalone_query or effective_query or (plan.search_queries[0] if plan.search_queries else "")
     retrieval_started = time.perf_counter()
     try:
         retrieval_res, coverage_meta = _execute_plan_retrieval(
@@ -1482,16 +1492,17 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
         )
         retrieval_latency_ms = int((time.perf_counter() - retrieval_started) * 1000)
     except Exception as ret_err:
-        logger.error(
-            "[/generate retrieval error] project_id=%s req_id=%s: %s",
-            payload.projectId, req_id, ret_err
-        )
-        raise HTTPException(
-            status_code=503,
-            detail=f"Retrieval infrastructure failure during generation: {ret_err}"
-        )
+        logger.error("[/generate retrieval error] %s", ret_err)
+        yield ("generation.failed", {"code": "RETRIEVAL_ERROR", "message": str(ret_err)})
+        return
 
-    # Step 2: Deterministic Evidence Sufficiency Gate (threshold=0.35 unchanged)
+    yield ("retrieval.completed", {
+        "generationId": gen_id,
+        "evidenceCount": len(retrieval_res.results),
+        "sources": _source_previews(retrieval_res.results, payload.projectId),
+    })
+
+    # Step 2: Sufficiency check & Fallback
     is_conflict = bool(
         retrieval_res.sufficiency
         and retrieval_res.sufficiency.signals
@@ -1504,22 +1515,14 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
         and retrieval_res.results
     )
     fallback_used = False
-
-    # Step 3: ONE bounded semantic fallback if insufficient and query is plausibly project-related
     if not first_pass_sufficient and intent != "unsupported_query" and not _answerability_rejected(retrieval_res.sufficiency):
-        first_q = (plan.search_queries[0] if plan.search_queries else None) or plan.standalone_query or payload.query
-        candidate_fallbacks = [sq for sq in plan.search_queries[1:] if sq and sq != first_q]
-        if plan.standalone_query and plan.standalone_query != first_q and plan.standalone_query not in candidate_fallbacks:
+        candidate_fallbacks = [sq for sq in plan.search_queries[1:] if sq and sq != focused_q]
+        if plan.standalone_query and plan.standalone_query != focused_q and plan.standalone_query not in candidate_fallbacks:
             candidate_fallbacks.append(plan.standalone_query)
-        if payload.query != first_q and payload.query not in candidate_fallbacks:
+        if payload.query != focused_q and payload.query not in candidate_fallbacks:
             candidate_fallbacks.append(payload.query)
         fallback_q = candidate_fallbacks[0] if candidate_fallbacks else None
-
-        if fallback_q and fallback_q != first_q:
-            logger.info(
-                "[/generate fallback] First pass insufficient, trying semantic fallback. fallback_q='%s'",
-                fallback_q[:80]
-            )
+        if fallback_q:
             try:
                 fallback_res = retrieve_evidence(
                     project_id=payload.projectId,
@@ -1543,19 +1546,20 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
                     retrieval_res = fallback_res
                     fallback_used = True
                     is_conflict = fb_is_conflict
-                    logger.info("[/generate fallback] Fallback succeeded")
-            except Exception as fb_err:
-                logger.warning("[/generate fallback error] %s", fb_err)
+            except Exception:
+                pass
 
-    retrieval_latency_ms = int((time.perf_counter() - retrieval_started) * 1000)
+        retrieval_latency_ms = int((time.perf_counter() - retrieval_started) * 1000)
+
+    # Step 3: Abstention Gate
     if not is_conflict and (not retrieval_res.sufficiency or not retrieval_res.sufficiency.sufficient or not retrieval_res.results):
         reason = retrieval_res.sufficiency.reason if retrieval_res.sufficiency else "No evidence retrieved"
-        logger.info(
-            "[/generate abstained] project_id=%s req_id=%s reason='%s'",
-            payload.projectId, req_id, reason
-        )
-        logger.info("[/generate responseMode] grounded_abstention")
         unsupported_msg = FALLBACK_ABSTENTION
+        yield ("answer.started", {"generationId": gen_id})
+        yield ("answer.delta", {"generationId": gen_id, "delta": unsupported_msg, "sequence": seq})
+        seq += 1
+        yield ("answer.completed", {"generationId": gen_id, "answer": unsupported_msg})
+        yield ("claims.completed", {"generationId": gen_id, "claims": []})
         fail_stage = (
             retrieval_res.sufficiency.failureStage
             if (retrieval_res.sufficiency and getattr(retrieval_res.sufficiency, "failureStage", None))
@@ -1565,7 +1569,7 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
                 else FailureStage.SUFFICIENCY_GATE_REJECTION.value
             )
         )
-        return GenerateResult(
+        final_res = GenerateResult(
             requestId=req_id,
             generationId=gen_id,
             status="completed",
@@ -1601,9 +1605,10 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
             },
             claims=[]
         )
+        yield ("generation.completed", final_res.model_dump())
+        return
 
-    # Step 3: Context Building & Prompt Construction
-    # Enrich evidence items with canonical document filenames if missing
+    # Step 4: Context Building & Prompt Construction
     try:
         doc_ids = [item.documentId for item in retrieval_res.results if item.documentId]
         if doc_ids:
@@ -1616,13 +1621,6 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
                         item.metadata["filename"] = doc_fnames[item.documentId]
     except Exception:
         pass
-
-    # Preserve BOTH: original instruction (payload.query) and resolved retrieval subject (plan.standalone_query)
-    clean_conv_ctx = None
-    if payload.conversationContext:
-        clean_conv_ctx = [turn for turn in payload.conversationContext if not is_meta_turn(turn.get("content", ""))]
-        if not clean_conv_ctx:
-            clean_conv_ctx = None
 
     context_text, included_items, omitted_items = context_builder.build_context(retrieval_res.results)
     _attach_source_context(included_items, payload.projectId)
@@ -1642,565 +1640,153 @@ async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Heade
         scope_note=_coverage_scope_note(coverage_meta, plan.resolved_document_name),
     )
 
-    # Step 4: Real LLM Inference
-    try:
-        logger.info("[/generate responseMode] grounded_generation")
-        generation_started = time.perf_counter()
-        llm_res = await llm_runtime.generate_answer(user_prompt)
-        generation_latency_ms = int((time.perf_counter() - generation_started) * 1000)
-        logger.info(
-            f"[/generate completed] project_id={payload.projectId} req_id={req_id} "
-            f"model={llm_res.modelVersion} latency={llm_res.latencyMs}ms"
-        )
-        # Step 5: structured outcome -> claims -> trust state (shared with /generate/stream)
-        fin = await _finalize_grounded_answer(
-            llm_res.answer, included_items, retrieval_res, plan, is_conflict, coverage_meta
-        )
-        final_disp = fin["disposition"]
+    # Step 5: Real LLM Inference & Token Streaming
+    from src.pipeline.answerability import OutcomeTagStreamFilter
+    tag_filter = OutcomeTagStreamFilter()
+    full_answer_chunks: List[str] = []
+    yield ("answer.started", {"generationId": gen_id})
 
-        return GenerateResult(
-            requestId=req_id,
-            generationId=gen_id,
-            status="completed",
-            answer=fin["answer"],
-            evidence=fin["evidence"],
-            sufficiency=retrieval_res.sufficiency,
-            modelVersion=llm_res.modelVersion,
-            metadata={
-                "abstention": fin["abstention"],
-                "disposition": final_disp,
-                "supportDisposition": final_disp,
-                "failureStage": fin["failureStage"],
-                "generationOutcome": fin["generationOutcome"],
-                "generationOutcomeSource": fin["generationOutcomeSource"],
-                "verificationStatus": fin["verificationStatus"],
-                "sufficiencyScore": retrieval_res.sufficiency.score if retrieval_res.sufficiency else 1.0,
-                "topRerankScore": (retrieval_res.sufficiency.signals.topRerankScore if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else 1.0),
-                "candidateCount": len(retrieval_res.results),
-                "eligibleEvidenceCount": (retrieval_res.sufficiency.signals.eligibleEvidenceCount if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else len(included_items)),
-                "conflict": is_conflict,
-                "conflictType": (retrieval_res.sufficiency.signals.conflictType if (retrieval_res.sufficiency and retrieval_res.sufficiency.signals) else None) if is_conflict else None,
-                "conflictSummary": conflict_summary,
-                "premiseClassification": fin["premiseClassification"],
-                "evidenceCount": 0 if fin["abstention"] else len(included_items),
-                "omittedCount": len(omitted_items),
-                "llmLatencyMs": llm_res.latencyMs,
-                "provider": llm_res.provider,
-                "claimExtraction": fin["claimExtraction"],
-                "documentCoverage": coverage_meta,
-                "documentScope": _explicit_document_scope(plan),
-                "task": plan.task,
-                "queryStrategy": plan.retrieval_strategy,
-                "retrievalMode": plan.retrieval_mode,
-                "retrievalStrategy": plan.retrieval_strategy,
-                "operation": plan.operation,
-                "sourceScope": plan.source_scope,
-                "target": plan.target,
-                "resolvedDocumentId": plan.resolved_document_id,
-                "resolvedDocumentName": plan.resolved_document_name,
-                "fallbackUsed": fallback_used,
-                "stageTimingsMs": {
-                    "planning": planning_latency_ms,
-                    "retrieval": retrieval_latency_ms,
-                    "firstToken": None,
-                    "generation": generation_latency_ms,
-                    "extraction": fin["extractionLatencyMs"],
-                    "total": int((time.perf_counter() - request_started) * 1000),
-                },
-            },
-            claims=fin["claims"]
-        )
+    t_llm_start = time.perf_counter()
+    first_token_latency_ms = None
+    try:
+        async for chunk in llm_runtime.stream_answer(user_prompt):
+            if chunk:
+                if first_token_latency_ms is None:
+                    first_token_latency_ms = int((time.perf_counter() - request_started) * 1000)
+                full_answer_chunks.append(chunk)
+                visible = tag_filter.feed(chunk)
+                if visible:
+                    yield ("answer.delta", {"generationId": gen_id, "delta": visible, "sequence": seq})
+                    seq += 1
+        tail = tag_filter.flush()
+        if tail:
+            yield ("answer.delta", {"generationId": gen_id, "delta": tail, "sequence": seq})
+            seq += 1
     except LLMUnavailableError as unavail_err:
-        logger.error(f"[/generate LLM unavailable] project_id={payload.projectId} req_id={req_id}: {unavail_err}")
+        logger.error("[/generate LLM unavailable] %s", unavail_err)
+        yield ("generation.failed", {"code": "LLM_UNAVAILABLE", "message": str(unavail_err)})
+        return
+    except Exception as stream_err:
+        logger.error("[/generate LLM failure] %s", stream_err)
+        yield ("generation.failed", {"code": "LLM_ERROR", "message": f"LLM stream failed: {stream_err}"})
+        return
+
+    llm_latency_ms = int((time.perf_counter() - t_llm_start) * 1000)
+    full_answer = "".join(full_answer_chunks).strip()
+
+    # Step 6: Outcome -> Claims -> Trust State Finalization
+    fin = await _finalize_grounded_answer(
+        full_answer, included_items, retrieval_res, plan, is_conflict, coverage_meta
+    )
+    claims: List[ClaimItem] = fin["claims"]
+    final_disp = fin["disposition"]
+    yield ("answer.completed", {"generationId": gen_id, "answer": fin["answer"]})
+    yield ("claims.completed", {"generationId": gen_id, "claims": [c.model_dump() for c in claims]})
+
+    final_res = GenerateResult(
+        requestId=req_id,
+        generationId=gen_id,
+        status="completed",
+        answer=fin["answer"],
+        evidence=fin["evidence"],
+        sufficiency=retrieval_res.sufficiency,
+        modelVersion=llm_runtime.get_model_version(),
+        metadata={
+            "abstention": fin["abstention"],
+            "disposition": final_disp,
+            "supportDisposition": final_disp,
+            "failureStage": fin["failureStage"],
+            "generationOutcome": fin["generationOutcome"],
+            "generationOutcomeSource": fin["generationOutcomeSource"],
+            "verificationStatus": fin["verificationStatus"],
+            "sufficiencyScore": retrieval_res.sufficiency.score if retrieval_res.sufficiency else 1.0,
+            "topRerankScore": (retrieval_res.sufficiency.signals.topRerankScore if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else 1.0),
+            "candidateCount": len(retrieval_res.results),
+            "eligibleEvidenceCount": (retrieval_res.sufficiency.signals.eligibleEvidenceCount if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else len(included_items)),
+            "conflict": is_conflict,
+            "conflictType": (retrieval_res.sufficiency.signals.conflictType if (retrieval_res.sufficiency and retrieval_res.sufficiency.signals) else None) if is_conflict else None,
+            "conflictSummary": conflict_summary,
+            "premiseClassification": fin["premiseClassification"],
+            "evidenceCount": 0 if fin["abstention"] else len(included_items),
+            "omittedCount": len(omitted_items),
+            "llmLatencyMs": llm_latency_ms,
+            "provider": llm_runtime.provider,
+            "claimExtraction": fin["claimExtraction"],
+            "documentCoverage": coverage_meta,
+            "documentScope": _explicit_document_scope(plan),
+            "task": plan.task,
+            "queryStrategy": plan.retrieval_strategy,
+            "retrievalMode": plan.retrieval_mode,
+            "retrievalStrategy": plan.retrieval_strategy,
+            "operation": plan.operation,
+            "sourceScope": plan.source_scope,
+            "target": plan.target,
+            "resolvedDocumentId": plan.resolved_document_id,
+            "resolvedDocumentName": plan.resolved_document_name,
+            "fallbackUsed": fallback_used,
+            "stageTimingsMs": {
+                "planning": planning_latency_ms,
+                "retrieval": retrieval_latency_ms,
+                "firstToken": first_token_latency_ms,
+                "generation": llm_latency_ms,
+                "extraction": fin["extractionLatencyMs"],
+                "total": int((time.perf_counter() - request_started) * 1000),
+            },
+        },
+        claims=claims
+    )
+    yield ("generation.completed", final_res.model_dump())
+
+
+@app.post("/generate", response_model=GenerateResult)
+async def generate(payload: GenerateRequest, x_request_id: Optional[str] = Header(None)):
+    """
+    Unified Grounded Generation Endpoint.
+    Consumes the single canonical _pipeline_event_stream generator,
+    guaranteeing 100% parity with streaming.
+    """
+    req_id = payload.requestId or x_request_id or f"req_{uuid.uuid4().hex[:12]}"
+    gen_id = payload.generationId or f"gen_{uuid.uuid4().hex[:12]}"
+
+    final_payload: Optional[Dict[str, Any]] = None
+    error_payload: Optional[Dict[str, Any]] = None
+
+    async for evt_type, data in _pipeline_event_stream(payload, req_id, gen_id):
+        if evt_type == "generation.completed":
+            final_payload = data
+        elif evt_type == "generation.failed":
+            error_payload = data
+
+    if final_payload:
+        return GenerateResult(**final_payload)
+
+    if error_payload:
         return GenerateResult(
             requestId=req_id,
             generationId=gen_id,
             status="failed",
             answer="",
-            evidence=retrieval_res.results,
-            sufficiency=retrieval_res.sufficiency,
+            evidence=[],
             modelVersion=llm_runtime.get_model_version(),
-            error={
-                "code": "LLM_UNAVAILABLE",
-                "message": str(unavail_err)
-            },
+            error=error_payload,
             claims=[]
         )
-    except Exception as llm_err:
-        logger.error(f"[/generate LLM failure] project_id={payload.projectId} req_id={req_id}: {llm_err}")
-        return GenerateResult(
-            requestId=req_id,
-            generationId=gen_id,
-            status="failed",
-            answer="",
-            evidence=retrieval_res.results,
-            sufficiency=retrieval_res.sufficiency,
-            modelVersion=llm_runtime.get_model_version(),
-            error={
-                "code": "LLM_ERROR",
-                "message": f"LLM generation failed: {llm_err}"
-            },
-            claims=[]
-        )
+
+    raise HTTPException(status_code=500, detail="Generation pipeline failed to complete")
+
 
 @app.post("/generate/stream")
 async def generate_stream(payload: GenerateRequest, x_request_id: Optional[str] = Header(None)):
     """
-    Internal streaming generation endpoint consumed by M3:
-    1. Executes pre-generation stages (intent classification, query planning, retrieval, sufficiency gate).
-    2. Immediately upon sufficiency, emits `answer.started`.
-    3. Streams REAL model tokens as `answer.delta` SSE events as soon as Gemini begins producing them.
-    4. Upon completion of LLM stream, emits `answer.completed`.
-    5. Runs claim extraction on the completed answer text and emits `claims.completed`.
-    6. Emits final `generation.completed` with all evidence, claims, and metadata.
+    Streaming Grounded Generation Endpoint.
+    Formats events from the single canonical _pipeline_event_stream generator as SSE.
     """
     req_id = payload.requestId or x_request_id or f"req_{uuid.uuid4().hex[:12]}"
     gen_id = payload.generationId or f"gen_{uuid.uuid4().hex[:12]}"
-    top_k = (payload.options or {}).get("topK", 5)
 
     async def event_generator():
-        seq = 1
-        request_started = time.perf_counter()
-
-        def _format_sse(evt_type: str, data: dict) -> str:
-            return f"event: {evt_type}\ndata: {json.dumps(data)}\n\n"
-
-        yield _format_sse("generation.started", {"generationId": gen_id, "requestId": req_id})
-
-        # Sanitize conversation context to prevent meta-message contamination (e.g. 'answer brooo', 'hello?')
-        clean_conv_ctx = None
-        if payload.conversationContext:
-            clean_conv_ctx = [turn for turn in payload.conversationContext if not is_meta_turn(turn.get("content", ""))]
-            if not clean_conv_ctx:
-                clean_conv_ctx = None
-
-        # Step 0: Challenge / Correction Turn Detection
-        is_challenge = False
-        prior_factual_query = None
-        is_challenge_retry = False
-        effective_query = payload.query
-
-        prior_challenges = 0
-        if clean_conv_ctx:
-            for turn in clean_conv_ctx:
-                if turn.get("role") == "user":
-                    ch, _ = detect_user_challenge(turn.get("content", ""))
-                    if ch:
-                        prior_challenges += 1
-
-        if prior_challenges < 1:
-            is_challenge, prior_factual_query = detect_user_challenge(payload.query, clean_conv_ctx)
-            if is_challenge and prior_factual_query:
-                effective_query = prior_factual_query
-                is_challenge_retry = True
-                logger.info(
-                    f"[/generate/stream challenge retry] Inherited prior factual query: '{effective_query}' "
-                    f"for challenge turn '{payload.query}'"
-                )
-
-        # Step 0a: Intent classification
-        intent, sub_intent = ("grounded", None) if is_challenge_retry else classify_intent(payload.query)
-        try:
-            proj_context = get_project_knowledge_summary(payload.projectId)
-        except Exception:
-            proj_context = {}
-        project_name = proj_context.get("projectName") if isinstance(proj_context, dict) else None
-
-        if intent == "conversational" and not is_challenge_retry:
-            reply = await generate_social_response(
-                user_message=payload.query,
-                sub_intent=sub_intent or "greeting",
-                project_name=project_name,
-                recent_context=clean_conv_ctx,
-                llm_runtime=llm_runtime,
-            )
-            yield _format_sse("answer.started", {"generationId": gen_id})
-            yield _format_sse("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
-            seq += 1
-            yield _format_sse("answer.completed", {"generationId": gen_id, "answer": reply})
-            yield _format_sse("claims.completed", {"generationId": gen_id, "claims": []})
-            final_res = GenerateResult(
-                requestId=req_id,
-                generationId=gen_id,
-                status="completed",
-                answer=reply,
-                evidence=[],
-                sufficiency=None,
-                modelVersion="groundguard-conversational",
-                metadata={"intent": "conversational", "subIntent": sub_intent, "abstention": False},
-                claims=[]
-            )
-            yield _format_sse("generation.completed", final_res.model_dump())
-            return
-
-        if intent == "product_help" and not is_challenge_retry:
-            reply = await generate_product_help_llm(
-                user_message=payload.query,
-                project_name=project_name,
-                recent_context=clean_conv_ctx,
-                llm_runtime=llm_runtime,
-            )
-            yield _format_sse("answer.started", {"generationId": gen_id})
-            yield _format_sse("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
-            seq += 1
-            yield _format_sse("answer.completed", {"generationId": gen_id, "answer": reply})
-            yield _format_sse("claims.completed", {"generationId": gen_id, "claims": []})
-            final_res = GenerateResult(
-                requestId=req_id,
-                generationId=gen_id,
-                status="completed",
-                answer=reply,
-                evidence=[],
-                sufficiency=None,
-                modelVersion="groundguard-product-help",
-                metadata={"intent": "product_help", "abstention": False},
-                claims=[]
-            )
-            yield _format_sse("generation.completed", final_res.model_dump())
-            return
-
-        # Step 0b: Semantic Query Understanding
-        yield _format_sse("planning.started", {"generationId": gen_id})
-        planning_started = time.perf_counter()
-        try:
-            plan = await understand_query(
-                query=effective_query,
-                conversation_context=clean_conv_ctx,
-                project_context=proj_context,
-                deterministic_intent=intent,
-            )
-            planning_latency_ms = int((time.perf_counter() - planning_started) * 1000)
-        except Exception as plan_err:
-            logger.warning("[/generate/stream planner error] %s — using fallback plan", plan_err)
-            plan = _make_fallback_plan(effective_query)
-            planning_latency_ms = int((time.perf_counter() - planning_started) * 1000)
-        yield _format_sse("planning.completed", {
-            "generationId": gen_id,
-            # "llm" | "deterministic_fast_path" | "fallback" -- reported truthfully from the plan
-            "plannerSource": getattr(plan, "planner_source", "llm"),
-            "latencyMs": planning_latency_ms,
-        })
-
-        if plan.needs_clarification:
-            if _is_genuine_naked_referent(payload.query, clean_conv_ctx):
-                clarification_msg = await generate_clarification_llm(
-                    user_query=payload.query,
-                    structured_clarification=plan.clarification_question,
-                    llm_runtime=llm_runtime,
-                )
-                yield _format_sse("answer.started", {"generationId": gen_id})
-                yield _format_sse("answer.delta", {"generationId": gen_id, "delta": clarification_msg, "sequence": seq})
-                seq += 1
-                yield _format_sse("answer.completed", {"generationId": gen_id, "answer": clarification_msg})
-                yield _format_sse("claims.completed", {"generationId": gen_id, "claims": []})
-                final_res = GenerateResult(
-                    requestId=req_id,
-                    generationId=gen_id,
-                    status="completed",
-                    answer=clarification_msg,
-                    evidence=[],
-                    sufficiency=None,
-                    modelVersion="groundguard-clarification",
-                    metadata={"intent": "clarification", "abstention": False, "task": plan.task},
-                    claims=[]
-                )
-                yield _format_sse("generation.completed", final_res.model_dump())
-                return
-            else:
-                plan.needs_clarification = False
-
-        from src.pipeline.query_understanding import _is_social
-        if plan.task == "social" and _is_social(payload.query):
-            reply = await generate_social_response(
-                user_message=payload.query,
-                sub_intent="greeting",
-                project_name=project_name,
-                recent_context=payload.conversationContext,
-                llm_runtime=llm_runtime,
-            )
-            yield _format_sse("answer.started", {"generationId": gen_id})
-            yield _format_sse("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
-            seq += 1
-            yield _format_sse("answer.completed", {"generationId": gen_id, "answer": reply})
-            yield _format_sse("claims.completed", {"generationId": gen_id, "claims": []})
-            final_res = GenerateResult(
-                requestId=req_id, generationId=gen_id, status="completed",
-                answer=reply, evidence=[], sufficiency=None,
-                modelVersion="groundguard-conversational",
-                metadata={"intent": "social", "abstention": False}, claims=[]
-            )
-            yield _format_sse("generation.completed", final_res.model_dump())
-            return
-
-        if plan.task == "product_help":
-            reply = await generate_product_help_llm(
-                user_message=payload.query,
-                project_name=project_name,
-                recent_context=payload.conversationContext,
-                llm_runtime=llm_runtime,
-            )
-            yield _format_sse("answer.started", {"generationId": gen_id})
-            yield _format_sse("answer.delta", {"generationId": gen_id, "delta": reply, "sequence": seq})
-            seq += 1
-            yield _format_sse("answer.completed", {"generationId": gen_id, "answer": reply})
-            yield _format_sse("claims.completed", {"generationId": gen_id, "claims": []})
-            final_res = GenerateResult(
-                requestId=req_id, generationId=gen_id, status="completed",
-                answer=reply, evidence=[], sufficiency=None,
-                modelVersion="groundguard-product-help",
-                metadata={"intent": "product_help", "abstention": False}, claims=[]
-            )
-            yield _format_sse("generation.completed", final_res.model_dump())
-            return
-
-        # Step 1: Retrieval (shared strategies with /generate: coverage, broad, focused, parameter grounding)
-        focused_q = plan.standalone_query or effective_query or (plan.search_queries[0] if plan.search_queries else "")
-        retrieval_started = time.perf_counter()
-        try:
-            retrieval_res, coverage_meta = _execute_plan_retrieval(
-                payload, plan, proj_context, effective_query, top_k, req_id, is_challenge_retry
-            )
-            retrieval_latency_ms = int((time.perf_counter() - retrieval_started) * 1000)
-        except Exception as ret_err:
-            logger.error("[/generate/stream retrieval error] %s", ret_err)
-            yield _format_sse("generation.failed", {"code": "RETRIEVAL_ERROR", "message": str(ret_err)})
-            return
-
-        yield _format_sse("retrieval.completed", {
-            "generationId": gen_id,
-            "evidenceCount": len(retrieval_res.results),
-            "sources": _source_previews(retrieval_res.results, payload.projectId),  # optional, additive
-        })
-
-        # Sufficiency check
-        is_conflict = bool(
-            retrieval_res.sufficiency
-            and retrieval_res.sufficiency.signals
-            and retrieval_res.sufficiency.signals.conflictingEvidence
-            and retrieval_res.results
-        )
-        first_pass_sufficient = bool(
-            retrieval_res.sufficiency
-            and (retrieval_res.sufficiency.sufficient or is_conflict)
-            and retrieval_res.results
-        )
-        fallback_used = False
-        if not first_pass_sufficient and intent != "unsupported_query" and not _answerability_rejected(retrieval_res.sufficiency):
-            candidate_fallbacks = [sq for sq in plan.search_queries[1:] if sq and sq != focused_q]
-            if plan.standalone_query and plan.standalone_query != focused_q and plan.standalone_query not in candidate_fallbacks:
-                candidate_fallbacks.append(plan.standalone_query)
-            if payload.query != focused_q and payload.query not in candidate_fallbacks:
-                candidate_fallbacks.append(payload.query)
-            fallback_q = candidate_fallbacks[0] if candidate_fallbacks else None
-            if fallback_q:
-                try:
-                    fallback_res = retrieve_evidence(
-                        project_id=payload.projectId,
-                        query=fallback_q,
-                        top_k=top_k,
-                        request_id=req_id,
-                        document_ids=_explicit_document_scope(plan),
-                        answerability_query=effective_query,
-                    )
-                    fb_is_conflict = bool(
-                        fallback_res.sufficiency
-                        and fallback_res.sufficiency.signals
-                        and fallback_res.sufficiency.signals.conflictingEvidence
-                        and fallback_res.results
-                    )
-                    if (
-                        fallback_res.sufficiency
-                        and (fallback_res.sufficiency.sufficient or fb_is_conflict)
-                        and fallback_res.results
-                    ):
-                        retrieval_res = fallback_res
-                        fallback_used = True
-                        is_conflict = fb_is_conflict
-                except Exception:
-                    pass
-
-            retrieval_latency_ms = int((time.perf_counter() - retrieval_started) * 1000)
-        if not is_conflict and (not retrieval_res.sufficiency or not retrieval_res.sufficiency.sufficient or not retrieval_res.results):
-            reason = retrieval_res.sufficiency.reason if retrieval_res.sufficiency else "No evidence retrieved"
-            unsupported_msg = FALLBACK_ABSTENTION
-            yield _format_sse("answer.started", {"generationId": gen_id})
-            yield _format_sse("answer.delta", {"generationId": gen_id, "delta": unsupported_msg, "sequence": seq})
-            seq += 1
-            yield _format_sse("answer.completed", {"generationId": gen_id, "answer": unsupported_msg})
-            yield _format_sse("claims.completed", {"generationId": gen_id, "claims": []})
-            fail_stage = (
-                retrieval_res.sufficiency.failureStage
-                if (retrieval_res.sufficiency and getattr(retrieval_res.sufficiency, "failureStage", None))
-                else (
-                    FailureStage.RETRIEVAL_ZERO_CANDIDATES.value
-                    if not retrieval_res.results
-                    else FailureStage.SUFFICIENCY_GATE_REJECTION.value
-                )
-            )
-            final_res = GenerateResult(
-                requestId=req_id,
-                generationId=gen_id,
-                status="completed",
-                answer=unsupported_msg,
-                evidence=[],
-                sufficiency=retrieval_res.sufficiency,
-                modelVersion="groundguard-abstention-gate",
-                metadata={
-                    "abstention": True,
-                    "reason": reason,
-                    "disposition": EvidenceDisposition.INSUFFICIENT.value,
-                    "supportDisposition": EvidenceDisposition.INSUFFICIENT.value,
-                    "failureStage": fail_stage,
-                    "sufficiencyScore": retrieval_res.sufficiency.score if retrieval_res.sufficiency else 0.0,
-                    "topRerankScore": (retrieval_res.sufficiency.signals.topRerankScore if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else 0.0),
-                    "candidateCount": len(retrieval_res.results),
-                    "eligibleEvidenceCount": (retrieval_res.sufficiency.signals.eligibleEvidenceCount if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else 0),
-                    "evidenceCount": 0,
-                    "intent": "grounded_query_insufficient",
-                    "task": plan.task,
-                    "queryStrategy": plan.retrieval_strategy,
-                    "fallbackUsed": fallback_used,
-                    "stageTimingsMs": {
-                        "planning": planning_latency_ms,
-                        "retrieval": retrieval_latency_ms,
-                        "firstToken": None,
-                        "generation": 0,
-                        "extraction": 0,
-                        "total": int((time.perf_counter() - request_started) * 1000),
-                    },
-                    "conflict": False,
-                    "premiseClassification": classify_premise_outcome(unsupported_msg, plan.is_proposition, True),
-                },
-                claims=[]
-            )
-            yield _format_sse("generation.completed", final_res.model_dump())
-            return
-
-        # Context & prompt
-        # Enrich evidence items with canonical document filenames if missing
-        try:
-            doc_ids = [item.documentId for item in retrieval_res.results if item.documentId]
-            if doc_ids:
-                _, doc_fnames = get_ready_documents_meta(payload.projectId, doc_ids)
-                for item in retrieval_res.results:
-                    if item.documentId and item.documentId in doc_fnames:
-                        if not item.metadata:
-                            item.metadata = {}
-                        if not item.metadata.get("filename"):
-                            item.metadata["filename"] = doc_fnames[item.documentId]
-        except Exception:
-            pass
-
-        context_text, included_items, omitted_items = context_builder.build_context(retrieval_res.results)
-        _attach_source_context(included_items, payload.projectId)
-        conflict_summary = (
-            retrieval_res.sufficiency.signals.conflictSummary
-            if (is_conflict and retrieval_res.sufficiency and retrieval_res.sufficiency.signals)
-            else None
-        )
-        user_prompt = build_grounded_user_prompt(
-            query=effective_query,
-            evidence_context=context_text,
-            conversation_context=clean_conv_ctx,
-            standalone_query=plan.standalone_query,
-            operation=plan.operation,
-            is_proposition=plan.is_proposition,
-            conflict_summary=conflict_summary,
-            scope_note=_coverage_scope_note(coverage_meta, plan.resolved_document_name),
-        )
-
-        # Real LLM Streaming (the trailing machine-read outcome tag is held back and never streamed)
-        from src.pipeline.answerability import OutcomeTagStreamFilter
-        tag_filter = OutcomeTagStreamFilter()
-        full_answer_chunks: List[str] = []
-        yield _format_sse("answer.started", {"generationId": gen_id})
-
-        t_llm_start = time.perf_counter()
-        first_token_latency_ms = None
-        try:
-            async for chunk in llm_runtime.stream_answer(user_prompt):
-                if chunk:
-                    if first_token_latency_ms is None:
-                        first_token_latency_ms = int((time.perf_counter() - request_started) * 1000)
-                    full_answer_chunks.append(chunk)
-                    visible = tag_filter.feed(chunk)
-                    if visible:
-                        yield _format_sse("answer.delta", {"generationId": gen_id, "delta": visible, "sequence": seq})
-                        seq += 1
-            tail = tag_filter.flush()
-            if tail:
-                yield _format_sse("answer.delta", {"generationId": gen_id, "delta": tail, "sequence": seq})
-                seq += 1
-        except Exception as stream_err:
-            logger.error("[/generate/stream LLM failure] %s", stream_err)
-            yield _format_sse("generation.failed", {"code": "LLM_ERROR", "message": f"LLM stream failed: {stream_err}"})
-            return
-
-        llm_latency_ms = int((time.perf_counter() - t_llm_start) * 1000)
-        full_answer = "".join(full_answer_chunks).strip()
-
-        # Structured outcome -> claims -> trust state (shared with /generate)
-        fin = await _finalize_grounded_answer(
-            full_answer, included_items, retrieval_res, plan, is_conflict, coverage_meta
-        )
-        claims: List[ClaimItem] = fin["claims"]
-        final_disp = fin["disposition"]
-        yield _format_sse("answer.completed", {"generationId": gen_id, "answer": fin["answer"]})
-        yield _format_sse("claims.completed", {"generationId": gen_id, "claims": [c.model_dump() for c in claims]})
-
-        final_res = GenerateResult(
-            requestId=req_id,
-            generationId=gen_id,
-            status="completed",
-            answer=fin["answer"],
-            evidence=fin["evidence"],
-            sufficiency=retrieval_res.sufficiency,
-            modelVersion=llm_runtime.get_model_version(),
-            metadata={
-                "abstention": fin["abstention"],
-                "disposition": final_disp,
-                "supportDisposition": final_disp,
-                "failureStage": fin["failureStage"],
-                "generationOutcome": fin["generationOutcome"],
-                "generationOutcomeSource": fin["generationOutcomeSource"],
-                "verificationStatus": fin["verificationStatus"],
-                "sufficiencyScore": retrieval_res.sufficiency.score if retrieval_res.sufficiency else 1.0,
-                "topRerankScore": (retrieval_res.sufficiency.signals.topRerankScore if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else 1.0),
-                "candidateCount": len(retrieval_res.results),
-                "eligibleEvidenceCount": (retrieval_res.sufficiency.signals.eligibleEvidenceCount if retrieval_res.sufficiency and retrieval_res.sufficiency.signals else len(included_items)),
-                "conflict": is_conflict,
-                "conflictType": (retrieval_res.sufficiency.signals.conflictType if (retrieval_res.sufficiency and retrieval_res.sufficiency.signals) else None) if is_conflict else None,
-                "conflictSummary": conflict_summary,
-                "premiseClassification": fin["premiseClassification"],
-                "evidenceCount": 0 if fin["abstention"] else len(included_items),
-                "omittedCount": len(omitted_items),
-                "llmLatencyMs": llm_latency_ms,
-                "provider": llm_runtime.provider,
-                "claimExtraction": fin["claimExtraction"],
-                "documentCoverage": coverage_meta,
-                "documentScope": _explicit_document_scope(plan),
-                "task": plan.task,
-                "queryStrategy": plan.retrieval_strategy,
-                "retrievalMode": plan.retrieval_mode,
-                "retrievalStrategy": plan.retrieval_strategy,
-                "operation": plan.operation,
-                "sourceScope": plan.source_scope,
-                "target": plan.target,
-                "resolvedDocumentId": plan.resolved_document_id,
-                "resolvedDocumentName": plan.resolved_document_name,
-                "fallbackUsed": fallback_used,
-                "stageTimingsMs": {
-                    "planning": planning_latency_ms,
-                    "retrieval": retrieval_latency_ms,
-                    "firstToken": first_token_latency_ms,
-                    "generation": llm_latency_ms,
-                    "extraction": fin["extractionLatencyMs"],
-                    "total": int((time.perf_counter() - request_started) * 1000),
-                },
-            },
-            claims=claims
-        )
-        yield _format_sse("generation.completed", final_res.model_dump())
+        async for evt_type, data in _pipeline_event_stream(payload, req_id, gen_id):
+            yield f"event: {evt_type}\ndata: {json.dumps(data)}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -2209,6 +1795,7 @@ async def generate_stream(payload: GenerateRequest, x_request_id: Optional[str] 
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
+            "X-Request-Id": req_id,
         }
     )
 
